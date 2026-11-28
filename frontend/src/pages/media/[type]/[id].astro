@@ -341,7 +341,6 @@ const money = (n: number) =>
                 hideRate={isMovie}
               />
               <OnDisc discs={item.discs} />
-              <WatchHistory watches={item.watch_history} />
               <!-- Where to Watch -->
               {item.where_to_watch && item.where_to_watch.length > 0 && (
                 <div class="mt-4 px-1">
@@ -362,6 +361,7 @@ const money = (n: number) =>
                   </div>
                 </div>
               )}
+              <WatchHistory watches={item.watch_history} />
             </div>
 
             <!-- Media-server file details, when there are any -->
