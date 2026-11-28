@@ -7,17 +7,19 @@
 interface Props {
   src: string;
   name: string;
+  /** Smaller, to sit inline in a line of text (a film's Released line). */
+  compact?: boolean;
 }
 
-const { src, name } = Astro.props;
+const { src, name, compact = false } = Astro.props;
 ---
 
-<div class="bg-zinc-900/40 p-3 rounded-xl border border-zinc-800/50 backdrop-blur-sm flex items-center">
+<div class:list={["bg-zinc-900/40 rounded-xl border border-zinc-800/50 backdrop-blur-sm flex items-center", compact ? "px-2 py-1" : "p-3"]}>
   <img
     src={src}
     alt={name}
     title={name}
-    class="h-5 max-w-[110px] object-contain"
+    class:list={["object-contain", compact ? "h-4 max-w-[90px]" : "h-5 max-w-[110px]"]}
     data-network-logo
   />
 </div>

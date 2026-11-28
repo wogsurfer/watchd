@@ -299,14 +299,14 @@ const money = (n: number) =>
                   </span>
                 )}
               </div>
-              {!isEpisode && (() => {
-                const company = item.production_companies?.find((entry) => entry.logo_path);
-                return company ? <NetworkLogo src={company.logo_path!} name={company.name} /> : null;
-              })()}
             </div>
 
             {item.release_date && (
               <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2 text-sm text-zinc-400">
+                {!isEpisode && (() => {
+                  const company = item.production_companies?.find((entry) => entry.logo_path);
+                  return company ? <NetworkLogo src={company.logo_path!} name={company.name} compact /> : null;
+                })()}
                 <span class="flex items-center gap-1.5">
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
                     stroke-width="2" stroke="currentColor" class="w-4 h-4 text-zinc-500">
