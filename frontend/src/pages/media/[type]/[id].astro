@@ -155,27 +155,6 @@ const money = (n: number) =>
                 ))}
               </div>
 
-            <!-- Where to Watch -->
-            {item.where_to_watch && item.where_to_watch.length > 0 && (
-              <div class="mb-4">
-                <h2 class="text-sm font-black text-zinc-500 mb-3 uppercase tracking-widest">Where to Watch</h2>
-                <div class="flex flex-wrap gap-2">
-                  {item.where_to_watch.map((s: { type: string; name: string; logo: string | null }) => (
-                    <div class="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg">
-                      {s.logo ? (
-                        <img src={s.logo} alt={s.name} class="w-5 h-5 rounded object-cover" />
-                      ) : (s.type === "plex" || s.type === "jellyfin" || s.type === "emby") ? (
-                        <img src={`/icons/${s.type}.svg`} alt={s.name} class="w-5 h-5 rounded object-cover" />
-                      ) : (
-                        <span class="text-zinc-400 text-xs">▶</span>
-                      )}
-                      <span class="text-zinc-300 text-xs font-semibold">{s.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             )}
           </div>
 
@@ -363,6 +342,26 @@ const money = (n: number) =>
               />
               <OnDisc discs={item.discs} />
               <WatchHistory watches={item.watch_history} />
+              <!-- Where to Watch -->
+              {item.where_to_watch && item.where_to_watch.length > 0 && (
+                <div class="mt-4 px-1">
+                  <p class="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-2">Where to watch</p>
+                  <div class="flex flex-wrap gap-2">
+                    {item.where_to_watch.map((s: { type: string; name: string; logo: string | null }) => (
+                      <div class="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg">
+                        {s.logo ? (
+                          <img src={s.logo} alt={s.name} class="w-5 h-5 rounded object-cover" />
+                        ) : (s.type === "plex" || s.type === "jellyfin" || s.type === "emby") ? (
+                          <img src={`/icons/${s.type}.svg`} alt={s.name} class="w-5 h-5 rounded object-cover" />
+                        ) : (
+                          <span class="text-zinc-400 text-xs">▶</span>
+                        )}
+                        <span class="text-zinc-300 text-xs font-semibold">{s.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <!-- Media-server file details, when there are any -->
