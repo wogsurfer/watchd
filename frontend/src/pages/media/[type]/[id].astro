@@ -146,16 +146,6 @@ const money = (n: number) =>
               )}
             </div>
 
-            {item.genres?.length > 0 && (
-              <div class="flex flex-wrap gap-2 mt-4 mb-6">
-                {item.genres.map((g: string) => (
-                  <span class="px-2.5 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-[10px] font-black uppercase tracking-wider text-center">
-                    {g}
-                  </span>
-                ))}
-              </div>
-
-            )}
           </div>
 
       <!-- Info -->
@@ -164,7 +154,17 @@ const money = (n: number) =>
         <h1 class="text-4xl md:text-6xl font-black text-zinc-100 mb-3 tracking-tight leading-none">{item.title}</h1>
 
             {item.tagline && (
-              <p class="text-xl italic text-zinc-400 mb-8 font-light leading-relaxed">"{item.tagline}"</p>
+              <p class:list={["text-xl italic text-zinc-400 font-light leading-relaxed", item.genres?.length ? "mb-4" : "mb-8"]}>"{item.tagline}"</p>
+            )}
+
+            {item.genres?.length > 0 && (
+              <div class="flex flex-wrap gap-2 mb-6">
+                {item.genres.map((g: string) => (
+                  <span class="px-2.5 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-[10px] font-black uppercase tracking-wider text-center">
+                    {g}
+                  </span>
+                ))}
+              </div>
             )}
 
             <div class="flex flex-wrap items-center gap-3 mb0">
