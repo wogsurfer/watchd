@@ -1,7 +1,8 @@
 ---
 // Episode ratings heat map for the show page: one row per season, one cell per
 // aired episode, coloured by its TMDB rating (5 and under red, 9+ green).
-// Filled after the page loads; hidden when TMDB has no episode ratings.
+// It's the second tab of the Seasons section (like Cast / Guest Stars): the
+// panel starts hidden, and its tab only appears once TMDB has returned ratings.
 interface Props {
   tmdbId: number;
 }
@@ -9,17 +10,17 @@ interface Props {
 const { tmdbId } = Astro.props;
 ---
 
-<section class="page-section rating-heatmap" data-heatmap={String(tmdbId)} hidden>
-  <div class="flex items-center justify-between page-section-head">
-    <h2 class="text-3xl font-black text-zinc-100 tracking-tighter uppercase">Episode Ratings</h2>
+<div class="rating-heatmap" data-heatmap={String(tmdbId)} hidden>
+  <div class="hm-head">
     <span class="hm-legend" aria-hidden="true">
       <span>5</span><span class="hm-scale"></span><span>9+</span>
     </span>
   </div>
   <div class="hm-grid"></div>
-</section>
+</div>
 
 <style>
+  .rating-heatmap .hm-head { display: flex; justify-content: flex-end; margin-bottom: 10px; }
   .rating-heatmap .hm-legend { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; color: var(--color-zinc-500); }
   .rating-heatmap .hm-scale { width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, hsl(0 62% 40%), hsl(45 62% 40%), hsl(125 62% 40%)); }
   .rating-heatmap .hm-grid { display: flex; flex-direction: column; gap: 6px; padding: 18px; border-radius: 20px; background: var(--color-zinc-900); border: 1px solid var(--color-zinc-800); }
@@ -68,7 +69,7 @@ const { tmdbId } = Astro.props;
       const { seasons } = await res.json();
       if (!seasons?.some((s: any) => s.episodes.some((e: any) => e.rating != null))) return;
       box.querySelector(".hm-grid")!.innerHTML = seasons.map((s: any) => row(show, s)).join("");
-      box.hidden = false;
+      document.querySelector<HTMLElement>(`[data-heatmap-tab="${show}"]`)?.removeAttribute("hidden");
     } catch { /* The heat map just stays hidden. */ }
   });
 </script>

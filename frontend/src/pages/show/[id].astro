@@ -383,16 +383,17 @@ const watchedRange = (() => {
 <!-- Awards: filled from TVDB after load; hidden when there are none -->
 {show?.tvdb_id && <AwardsList endpoint={`/api/proxy/shows/tvdb/${show.tvdb_id}/awards?tmdb_id=${show.tmdb_id}`} />}
 
-<!-- Episode ratings heat map, filled after load -->
-<RatingHeatmap tmdbId={show.tmdb_id} />
-
         <!-- Seasons -->
         <div class="page-section">
-          <div class="flex items-center justify-between page-section-head">
-            <h2 class="text-3xl font-black text-zinc-100 tracking-tighter uppercase">Seasons</h2>
+          <!-- Seasons / Episode Ratings tabs; the ratings tab appears once its data has loaded -->
+          <div class="flex items-center gap-8 page-section-head">
+            <h2 id="seasons-tab" class="text-3xl font-black tracking-tighter uppercase text-red-500 cursor-pointer">Seasons</h2>
+            <h2 id="ratings-tab" data-heatmap-tab={String(show.tmdb_id)} hidden class="text-3xl font-black tracking-tighter uppercase text-zinc-500 cursor-pointer">Episode Ratings</h2>
           </div>
-          
-          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-6 gap-y-8">
+
+          <RatingHeatmap tmdbId={show.tmdb_id} />
+
+          <div id="seasons-panel" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-x-6 gap-y-8">
             {seasonCards.map((s) => {
                 const seasonNum = s.season_number;
                 const episodes = show.seasons?.[`season_${seasonNum}`] || [];
@@ -672,6 +673,22 @@ const watchedRange = (() => {
 </script>
 
 <script>
+  // Seasons / Episode Ratings, switched like Cast / Guest Stars.
+  const seasonsTab = document.getElementById('seasons-tab');
+  const ratingsTab = document.getElementById('ratings-tab');
+  const seasonsPanel = document.getElementById('seasons-panel');
+  const ratingsPanel = document.querySelector<HTMLElement>('[data-heatmap]');
+  function showSeasonsTab(ratings: boolean) {
+    seasonsPanel?.classList.toggle('hidden', ratings);
+    if (ratingsPanel) ratingsPanel.hidden = !ratings;
+    seasonsTab?.classList.toggle('text-red-500', !ratings);
+    seasonsTab?.classList.toggle('text-zinc-500', ratings);
+    ratingsTab?.classList.toggle('text-red-500', ratings);
+    ratingsTab?.classList.toggle('text-zinc-500', !ratings);
+  }
+  seasonsTab?.addEventListener('click', () => showSeasonsTab(false));
+  ratingsTab?.addEventListener('click', () => showSeasonsTab(true));
+
   const castTab = document.getElementById('cast-tab');
   const guestStarsTab = document.getElementById('guest-stars-tab');
   const castPanel = document.getElementById('cast-panel');
