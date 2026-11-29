@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import app.watchd.data.CollectionPart
 import app.watchd.data.Episode
@@ -168,7 +169,7 @@ fun MovieScreen(
             if (movie.discs.isNotEmpty()) item { OnDiscChips(movie.discs, openDisc = openDisc) }
             if (movie.watchHistory.isNotEmpty()) item { WatchHistoryList(movie.watchHistory) }
             item { Overview(movie.tagline, movie.overview, movie.genres) }
-            if (movie.whereToWatch.isNotEmpty()) item { WhereToWatchRow(movie.whereToWatch) }
+            item { WhereToWatchRow(movie.whereToWatch, hasDiscs = movie.discs.isNotEmpty()) }
             // The film's own collection, then the whole franchise where TMDB splits it up (the MCU).
             listOfNotNull(movie.collection, movie.franchise).filter { it.parts.size > 1 }.forEach { collection ->
                 item { SectionTitle(collection.name ?: "Collection", Modifier.padding(top = 8.dp)) }
@@ -260,7 +261,7 @@ fun ShowScreen(
                 item { EpisodeStripRow(s, show.tmdbId, openEpisode, openAll = latest?.let { n -> { openSeason(show.tmdbId, n) } }) }
             }
             item { Overview(show.tagline, show.overview, show.genres) }
-            if (show.whereToWatch.isNotEmpty()) item { WhereToWatchRow(show.whereToWatch) }
+            item { WhereToWatchRow(show.whereToWatch, hasDiscs = show.discs.isNotEmpty()) }
             item { SeasonTabs(ratingsTab && heatmap.isNotEmpty(), hasRatings = heatmap.isNotEmpty()) { ratingsTab = it } }
             if (ratingsTab && heatmap.isNotEmpty()) item { RatingHeatmapGrid(heatmap) { s, e -> openEpisode(show.tmdbId, s, e) } }
             else items(show.seasonsMeta.sortedBy { if (it.seasonNumber == 0) Int.MAX_VALUE else it.seasonNumber }, key = { it.seasonNumber }) { season ->
@@ -695,19 +696,32 @@ internal fun Credit(label: String, value: String, modifier: Modifier = Modifier)
     }
 }
 
+/**
+ * Where to watch, in the same chip style as On disc above it. "Physical" only
+ * repeats On disc, so it's left out when that shows.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WhereToWatchRow(services: List<WhereToWatch>) {
-    Column(Modifier.padding(vertical = 8.dp)) {
-        Text("WHERE TO WATCH", style = MaterialTheme.typography.labelSmall, color = Watchd.Faint, modifier = Modifier.padding(horizontal = 16.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(services.distinctBy { it.name }) { service ->
+private fun WhereToWatchRow(services: List<WhereToWatch>, hasDiscs: Boolean) {
+    val shown = services.distinctBy { it.name }.filterNot { hasDiscs && it.type == "physical" }
+    if (shown.isEmpty()) return
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("WHERE TO WATCH", color = Watchd.Faint, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            shown.forEach { service ->
+                val shape = RoundedCornerShape(10.dp)
                 Row(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(Watchd.Surface).padding(end = 12.dp),
+                    Modifier.clip(shape).background(Watchd.Surface).border(1.dp, Watchd.SurfaceHigh, shape)
+                        .padding(start = 6.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AsyncImage(service.logo, contentDescription = null, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
-                    Text(service.name, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (service.logo != null) {
+                        AsyncImage(service.logo, contentDescription = null, modifier = Modifier.size(22.dp).clip(RoundedCornerShape(4.dp)))
+                    } else {
+                        Text("▶", color = Watchd.Muted, fontSize = 11.sp, modifier = Modifier.width(22.dp), textAlign = TextAlign.Center)
+                    }
+                    Text(service.name, color = Watchd.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
