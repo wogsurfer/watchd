@@ -111,15 +111,6 @@ const thumbnail = episode?.still_path || show?.poster_path || null;
             </div>
             
 
-            {episode.show.genres?.length > 0 && (
-                  <div class="flex flex-wrap gap-2 mt-3">
-                    {episode.show.genres.map((genre) => (
-                      <span class="px-3 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-xs font-black uppercase tracking-widest">
-                        {genre}
-                      </span>
-                    ))}
-                  </div>
-                )}
 
           </div>
 
@@ -143,6 +134,17 @@ const thumbnail = episode?.still_path || show?.poster_path || null;
                     {show?.title}
                   </p>
                 </div>
+
+                {/* The show's genres under its name, as films and shows have them under the tagline. */}
+                {episode.show.genres?.length > 0 && (
+                  <div class="flex flex-wrap gap-2 mt-3">
+                    {episode.show.genres.map((genre) => (
+                      <span class="px-2.5 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-[10px] font-black uppercase tracking-wider text-center">
+                        {genre}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               
             </div>
