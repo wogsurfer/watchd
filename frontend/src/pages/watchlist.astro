@@ -8,19 +8,44 @@ export const prerender = false;
 
 const { token } = Astro.locals;
 
-const movies = await api.watchlist.getAll(token!);
+const all = await api.watchlist.getAll(token!);
+// ?shelf=1 shows only the films you already own on disc.
+const shelfOnly = Astro.url.searchParams.get("shelf") === "1";
+const onShelf = all.filter((m) => m.on_shelf).length;
+const movies = shelfOnly ? all.filter((m) => m.on_shelf) : all;
 ---
 
 <Base title="Watchlist">
 
 <SectionHeading title="Watchlist" />
 
+{onShelf > 0 && (
+  <div class="wl-filter">
+    <a href="/watchlist" class:list={["wl-tab", { active: !shelfOnly }]}>All <span>{all.length.toLocaleString()}</span></a>
+    <a href="/watchlist?shelf=1" class:list={["wl-tab", { active: shelfOnly }]}>On your shelf <span>{onShelf}</span></a>
+  </div>
+)}
+
 <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-x-6 gap-y-8">
 
     {movies.map((movie) => (
-        <PosterCard item={movie} />
+        <div class="wl-card">
+            <PosterCard item={movie} />
+            {movie.on_shelf && <span class="wl-shelf" title={`On your shelf (${movie.on_shelf})`}>{movie.on_shelf}</span>}
+        </div>
     ))}
 
 </div>
 
 </Base>
+
+<style>
+  .wl-filter { display: flex; gap: 8px; margin: -8px 0 24px; }
+  .wl-tab { padding: 6px 12px; border-radius: 10px; border: 1px solid var(--line-mid); background: var(--surface-hover); color: #a1a1aa; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  .wl-tab span { margin-left: 4px; color: #71717a; }
+  .wl-tab.active { color: #ef4444; border-color: rgba(239, 68, 68, .4); background: rgba(239, 68, 68, .1); }
+  .wl-tab.active span { color: #f87171; }
+  .wl-card { position: relative; }
+  /* A small format tag on the poster for a film you already own. */
+  .wl-shelf { position: absolute; top: 8px; left: 8px; z-index: 2; pointer-events: none; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, .78); border: 1px solid rgba(255, 255, 255, .18); color: #fff; font-size: 10px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; }
+</style>

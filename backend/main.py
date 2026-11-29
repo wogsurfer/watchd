@@ -524,6 +524,8 @@ async def lifespan(app: FastAPI):
     emby_posters_task = asyncio.create_task(_emby_poster_refresher())
     from core.alerts import alerts_loop
     alerts_task = asyncio.create_task(alerts_loop(async_session))
+    from core.show_list_moves import show_list_moves_loop
+    show_lists_task = asyncio.create_task(show_list_moves_loop(async_session))
 
     yield
 
@@ -532,6 +534,7 @@ async def lifespan(app: FastAPI):
     cast_task.cancel()
     emby_posters_task.cancel()
     alerts_task.cancel()
+    show_lists_task.cancel()
 
     scheduler_task.cancel()
     watchlist_task.cancel()

@@ -157,7 +157,44 @@ async def get_watchlist(
     # Watched / list / collection state for the card's action buttons.
     if items:
         await enrich_with_state(db, current_user.id, items)
+        shelf = await shelf_formats(db, current_user.id, [i["tmdb_id"] for i in items])
+        for i in items:
+            i["on_shelf"] = shelf.get(i["tmdb_id"])
     return items
+
+
+async def shelf_formats(db: AsyncSession, user_id: int, tmdb_ids: list[int]) -> dict[int, str]:
+    """The films among tmdb_ids you own on disc, each with its best format
+    (4K UHD over Blu-ray over DVD), so the watchlist can show what's already
+    on the shelf."""
+    from models.physical import PhysicalItem
+
+    if not tmdb_ids:
+        return {}
+    rows = (await db.execute(
+        select(PhysicalItem.tmdb_id, PhysicalItem.format).where(
+            PhysicalItem.user_id == user_id,
+            PhysicalItem.status == "owned",
+            PhysicalItem.is_set.is_(False),
+            PhysicalItem.is_tv.is_(False),
+            PhysicalItem.tmdb_id.in_(tmdb_ids),
+        )
+    )).all()
+    return best_formats(rows)
+
+
+_FORMAT_RANK = {"4k uhd": 0, "blu-ray 3d": 1, "blu-ray": 2, "hd dvd": 3, "dvd": 4}
+
+
+def best_formats(rows) -> dict[int, str]:
+    """tmdb_id -> the best of its owned formats ("Disc" when none is named)."""
+    best: dict[int, str] = {}
+    for tmdb_id, fmt in rows:
+        fmt = fmt or "Disc"
+        have = best.get(tmdb_id)
+        if have is None or _FORMAT_RANK.get(fmt.lower(), 9) < _FORMAT_RANK.get(have.lower(), 9):
+            best[tmdb_id] = fmt
+    return best
 
 @router.get("/count")
 async def watchlist_count(

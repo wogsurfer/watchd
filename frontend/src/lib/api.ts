@@ -1003,6 +1003,8 @@ export interface WatchlistMovie {
     tmdb_rating: number | null;
     runtime: number | null;
     release_date: string | null;
+    /** Its best format when you own it on disc ("4K UHD", "Blu-ray"…). */
+    on_shelf?: string | null;
 }
 
 // API calls
