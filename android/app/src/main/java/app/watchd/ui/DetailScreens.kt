@@ -130,8 +130,8 @@ fun MovieScreen(
         DetailScaffold(movie.title, list, onBack) {
             item {
                 DetailHeader(
-                    backdrop = movie.backdropPath, poster = movie.posterPath, title = movie.title,
-                    facts = listOfNotNull(year(movie.releaseDate), movie.runtime?.takeIf { it > 0 }?.let { "${it / 60}h ${it % 60}m" }, movie.ageRating),
+                    backdrop = movie.backdropPath, poster = movie.posterPath, title = movie.title, year = year(movie.releaseDate),
+                    facts = listOfNotNull(movie.runtime?.takeIf { it > 0 }?.let { "${it / 60}h ${it % 60}m" }, movie.ageRating),
                 )
             }
             item { RatingsPill(movie.tmdbRating, movie.imdbRating, rate.value, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), onRate = rate.open) }
@@ -226,10 +226,12 @@ fun ShowScreen(
             item {
                 DetailHeader(
                     backdrop = show.backdropPath, poster = show.posterPath, title = show.title,
-                    facts = listOfNotNull(
-                        year(show.firstAirDate)?.let { start -> if (show.status == "Ended" || show.status == "Canceled") "$start–${year(show.lastAirDate) ?: ""}" else start },
-                        show.networks.firstOrNull()?.name, show.ageRating,
-                    ),
+                    // "2005–2017" once ended, "2019–" while airing, as on the site.
+                    year = year(show.firstAirDate)?.let { start ->
+                        val end = year(show.lastAirDate)
+                        if (show.status == "Ended" || show.status == "Canceled") if (end == null || end == start) start else "$start–$end" else "$start–"
+                    },
+                    facts = listOfNotNull(show.networks.firstOrNull()?.name, show.ageRating),
                 )
             }
             item { RatingsPill(show.tmdbRating, show.imdbRating, rate.value, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), onRate = rate.open) }
@@ -641,7 +643,7 @@ internal fun DetailScaffold(title: String, list: LazyListState, onBack: () -> Un
 }
 
 @Composable
-internal fun DetailHeader(backdrop: String?, poster: String?, title: String, facts: List<String>, cover: Boolean = false) {
+internal fun DetailHeader(backdrop: String?, poster: String?, title: String, facts: List<String>, cover: Boolean = false, year: String? = null) {
     // The poster overlaps the bottom of the backdrop, which fades into the page.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val backdropHeight = maxWidth * 10 / 16
@@ -661,7 +663,14 @@ internal fun DetailHeader(backdrop: String?, poster: String?, title: String, fac
             // A disc's case scan keeps its own shape; posters are 2:3.
             if (cover) Cover(poster, Modifier.width(110.dp)) else Poster(poster, Modifier.width(104.dp))
             Column(Modifier.weight(1f).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall)
+                // The year sits beside the title, smaller and grey, as on the site.
+                Text(
+                    buildAnnotatedString {
+                        append(title)
+                        if (!year.isNullOrBlank()) withStyle(SpanStyle(color = Watchd.Faint, fontSize = 17.sp, fontWeight = FontWeight.Bold)) { append("  $year") }
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                )
                 if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Watchd.Muted, fontSize = 13.sp)
             }
         }
