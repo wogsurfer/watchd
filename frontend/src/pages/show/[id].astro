@@ -157,15 +157,6 @@ const watchedRange = (() => {
                 </div>
               )}
             </div>
-            {show.genres?.length > 0 && (
-            <div class="flex flex-wrap gap-2 mt-4 mb-4">
-              {show.genres.map(g => (
-                <span class="px-3 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-[11px] font-black uppercase tracking-widest text-center">
-                  {g}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
 
           <!-- Info -->
@@ -175,7 +166,17 @@ const watchedRange = (() => {
             </h1>
 
             {show.tagline && (
-              <p class="text-xl italic text-zinc-400 mb-8 font-light leading-relaxed">"{show.tagline}"</p>
+              <p class:list={["text-xl italic text-zinc-400 font-light leading-relaxed", show.genres?.length ? "mb-4" : "mb-8"]}>"{show.tagline}"</p>
+            )}
+
+            {show.genres?.length > 0 && (
+              <div class="flex flex-wrap gap-2 mb-6">
+                {show.genres.map(g => (
+                  <span class="px-2.5 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-[10px] font-black uppercase tracking-wider text-center">
+                    {g}
+                  </span>
+                ))}
+              </div>
             )}
 
             <div class="flex flex-wrap items-center gap-3 mb-0">
