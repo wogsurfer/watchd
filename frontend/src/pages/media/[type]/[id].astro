@@ -358,7 +358,7 @@ const money = (n: number) =>
                           ) : (
                             <span class="watch-where-play">▶</span>
                           )}
-                          <span>{s.name}</span>
+                          <span class="watch-where-name">{s.name}</span>
                         </div>
                       ))}
                     </div>
@@ -723,6 +723,7 @@ const money = (n: number) =>
   .watch-where-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .watch-where-chip { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 6px; border-radius: 10px; background: var(--surface-hover); border: 1px solid var(--line-mid); color: var(--color-zinc-300); font-size: 12px; font-weight: 700; }
   .watch-where-chip img { flex: none; width: 22px; height: 22px; border-radius: 4px; object-fit: cover; }
+  .watch-where-name { color: #a1a1aa; font-weight: 600; }
   .watch-where-play { width: 22px; text-align: center; color: #a1a1aa; font-size: 11px; }
   :global(html.light) .watch-where-chip { background: #f4f4f5; border-color: #d4d4d8; color: #27272a; }
 </style>
