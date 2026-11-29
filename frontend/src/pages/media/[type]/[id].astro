@@ -151,7 +151,7 @@ const money = (n: number) =>
       <!-- Info -->
       <div class="flex-1 min-w-0 pt-4 action-stack-host">
 
-        <h1 class="text-4xl md:text-6xl font-black text-zinc-100 mb-3 tracking-tight leading-none">{item.title}</h1>
+        <h1 class="text-4xl md:text-6xl font-black text-zinc-100 mb-3 tracking-tight leading-none">{item.title}{year && <span class="text-2xl md:text-4xl font-bold text-zinc-500 tracking-normal whitespace-nowrap ml-3 align-baseline">{year}</span>}</h1>
 
             {item.tagline && (
               <p class:list={["text-xl italic text-zinc-400 font-light leading-relaxed", item.genres?.length ? "mb-4" : "mb-8"]}>"{item.tagline}"</p>
@@ -169,7 +169,6 @@ const money = (n: number) =>
 
             <div class="flex flex-wrap items-center gap-3 mb0">
               <div class="flex flex-wrap items-center gap-4 text-zinc-300 text-sm bg-zinc-900/40 p-3 rounded-xl border border-zinc-800/50 backdrop-blur-sm">
-                {year && <span class="font-bold">{year}</span>}
                 {rating && (
                   <span class="flex items-center gap-2 text-[#01b4e4] font-black">
                     <img

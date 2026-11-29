@@ -43,6 +43,9 @@ const seasons = Object.entries(show?.seasons ?? {}).sort(
 );
 
 const year = show?.first_air_date?.slice(0, 4) ?? null;
+// Beside the title: "2005–2017" once a show has ended, "2019–" while it runs.
+const endYear = ["Ended", "Canceled", "Cancelled"].includes(show?.status ?? "") ? show?.last_air_date?.slice(0, 4) ?? null : null;
+const yearSpan = year ? (endYear ? (endYear === year ? year : `${year}–${endYear}`) : `${year}–`) : null;
 const isFinished = show?.status === "Ended" || show?.status === "Canceled";
 const rating = show?.tmdb_rating ? show.tmdb_rating.toFixed(1) : null;
 const fmtRating = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -162,7 +165,7 @@ const watchedRange = (() => {
           <!-- Info -->
           <div class="flex-1 action-stack-host min-w-0 pt-2">
             <h1 class="text-4xl md:text-6xl font-black text-zinc-100 mb-3 tracking-tight leading-none">
-              {show.title}
+              {show.title}{yearSpan && <span class="text-2xl md:text-4xl font-bold text-zinc-500 tracking-normal whitespace-nowrap ml-3 align-baseline">{yearSpan}</span>}
             </h1>
 
             {show.tagline && (
@@ -181,7 +184,6 @@ const watchedRange = (() => {
 
             <div class="flex flex-wrap items-center gap-3 mb-0">
               <div class="flex flex-wrap items-center gap-4 text-zinc-300 text-sm bg-zinc-900/40 p-3 rounded-xl border border-zinc-800/50 backdrop-blur-sm">
-                {year && <span class="font-bold">{year}</span>}
                 {rating && (
                   <span class="flex items-center gap-2 text-[#01b4e4] font-black">
                     <img
