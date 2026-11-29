@@ -454,6 +454,16 @@ data class CanonList(
 @Serializable
 data class EpisodeStrip(val next: StripEpisode? = null, val recent: List<StripEpisode> = emptyList())
 
+/** A show's Episode Ratings heat map: each aired episode's TMDB rating, by season. */
+@Serializable
+data class RatingHeatmap(val seasons: List<HeatmapSeason> = emptyList())
+
+@Serializable
+data class HeatmapSeason(val seasonNumber: Int, val episodes: List<HeatmapEpisode> = emptyList())
+
+@Serializable
+data class HeatmapEpisode(val episodeNumber: Int, val title: String? = null, val rating: Double? = null)
+
 @Serializable
 data class HistoryPage(
     val page: Int = 1,

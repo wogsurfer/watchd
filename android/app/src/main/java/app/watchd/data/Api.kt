@@ -51,6 +51,7 @@ class Api(server: String, private val token: String?) {
     suspend fun season(showTmdbId: Int, season: Int): Season = get("shows/$showTmdbId/season/$season")
     suspend fun episode(showTmdbId: Int, season: Int, episode: Int): EpisodeDetail = get("shows/$showTmdbId/season/$season/$episode")
     suspend fun episodeStrip(showTmdbId: Int): EpisodeStrip = get("shows/$showTmdbId/episode-strip")
+    suspend fun ratingHeatmap(showTmdbId: Int): RatingHeatmap = get("shows/$showTmdbId/rating-heatmap")
     suspend fun calendar(days: Int = 35): Upcoming = get("calendar/upcoming", "days" to "$days", "from_week_start" to "true")
     /** Plays, newest first; [type] "movie" or "episode" for just those. */
     suspend fun history(page: Int, pageSize: Int = 50, type: String? = null): HistoryPage =

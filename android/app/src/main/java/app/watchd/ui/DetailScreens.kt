@@ -66,6 +66,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.runtime.produceState
 import app.watchd.data.StripEpisode
 import app.watchd.data.EpisodeStrip
+import app.watchd.data.HeatmapSeason
 import app.watchd.data.Disc
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -205,6 +206,12 @@ fun ShowScreen(
     // Loaded on its own so the page shows first.
     val strip by produceState<EpisodeStrip?>(null, tmdbId) { value = runCatching { app.api.episodeStrip(tmdbId) }.getOrNull() }
     val canon by produceState<List<CanonBadge>>(emptyList(), tmdbId) { value = runCatching { app.api.canonShow(tmdbId) }.getOrDefault(emptyList()) }
+    // The Episode Ratings tab, shown only once there are ratings to show.
+    val heatmap by produceState<List<HeatmapSeason>>(emptyList(), tmdbId) {
+        value = runCatching { app.api.ratingHeatmap(tmdbId).seasons }.getOrDefault(emptyList())
+            .takeIf { s -> s.any { season -> season.episodes.any { it.rating != null } } } ?: emptyList()
+    }
+    var ratingsTab by remember(tmdbId) { mutableStateOf(false) }
     LoadContent(state, reload) { page ->
         val show = page.show
         // Seasons ticked or unticked here, ahead of the next reload.
@@ -254,8 +261,9 @@ fun ShowScreen(
             }
             item { Overview(show.tagline, show.overview, show.genres) }
             if (show.whereToWatch.isNotEmpty()) item { WhereToWatchRow(show.whereToWatch) }
-            item { SectionTitle("Seasons", Modifier.padding(top = 8.dp)) }
-            items(show.seasonsMeta.sortedBy { if (it.seasonNumber == 0) Int.MAX_VALUE else it.seasonNumber }, key = { it.seasonNumber }) { season ->
+            item { SeasonTabs(ratingsTab && heatmap.isNotEmpty(), hasRatings = heatmap.isNotEmpty()) { ratingsTab = it } }
+            if (ratingsTab && heatmap.isNotEmpty()) item { RatingHeatmapGrid(heatmap) { s, e -> openEpisode(show.tmdbId, s, e) } }
+            else items(show.seasonsMeta.sortedBy { if (it.seasonNumber == 0) Int.MAX_VALUE else it.seasonNumber }, key = { it.seasonNumber }) { season ->
                 val seasonState = show.seasonStates[season.seasonNumber.toString()]
                 val upcoming = season.episodeCount == 0 || runCatching { LocalDate.parse(season.airDate).isAfter(LocalDate.now()) }.getOrDefault(false)
                 val watched = seasonWatched[season.seasonNumber] ?: (seasonState?.watched == true)
@@ -663,6 +671,8 @@ internal fun DetailHeader(backdrop: String?, poster: String?, title: String, fac
 @Composable
 private fun Overview(tagline: String?, overview: String?, genres: List<String>) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The tagline, then the genres under it, as on the site.
+        if (!tagline.isNullOrBlank()) Text(tagline, color = Watchd.Text, fontWeight = FontWeight.Bold)
         if (genres.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 genres.forEach {
@@ -673,7 +683,6 @@ private fun Overview(tagline: String?, overview: String?, genres: List<String>) 
                 }
             }
         }
-        if (!tagline.isNullOrBlank()) Text(tagline, color = Watchd.Text, fontWeight = FontWeight.Bold)
         if (!overview.isNullOrBlank()) Text(overview, color = Watchd.Muted)
     }
 }
@@ -959,6 +968,63 @@ private fun CanonBadges(badges: List<CanonBadge>, openCanon: (String) -> Unit) {
                     .border(1.dp, gold.copy(alpha = 0.35f), RoundedCornerShape(50))
                     .clickable { openCanon(b.slug) }.padding(horizontal = 10.dp, vertical = 4.dp),
             )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ seasons / episode ratings
+
+/** The site's Seasons and Episode Ratings headings: the one showing in red. */
+@Composable
+private fun SeasonTabs(ratings: Boolean, hasRatings: Boolean, onSelect: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        listOf(false to "SEASONS", true to "EPISODE RATINGS").forEach { (tab, name) ->
+            if (tab && !hasRatings) return@forEach
+            Text(
+                name, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp,
+                color = if (ratings == tab) Color(0xFFEF4444) else Watchd.Faint,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onSelect(tab) },
+            )
+        }
+    }
+}
+
+/** 5 and under red, about 7 amber, 9 and over green, as on the site. */
+private fun heatColour(rating: Double): Color =
+    Color.hsl(((rating - 5) / 4).coerceIn(0.0, 1.0).toFloat() * 125f, 0.62f, 0.40f)
+
+/** One row per season (with its average), one square per aired episode; a square opens its episode. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RatingHeatmapGrid(seasons: List<HeatmapSeason>, openEpisode: (Int, Int) -> Unit) {
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp)).background(Watchd.Surface).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        seasons.forEach { season ->
+            val rated = season.episodes.mapNotNull { it.rating }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.width(44.dp).padding(top = 4.dp)) {
+                    Text("S${season.seasonNumber}", fontWeight = FontWeight.Black, fontSize = 13.sp, color = Watchd.Muted)
+                    if (rated.isNotEmpty()) Text("avg %.1f".format(rated.average()), fontSize = 10.sp, color = Watchd.Faint)
+                }
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    season.episodes.forEach { ep ->
+                        Box(
+                            Modifier.size(width = 34.dp, height = 26.dp).clip(RoundedCornerShape(6.dp))
+                                .background(ep.rating?.let { heatColour(it) } ?: Watchd.SurfaceHigh)
+                                .clickable { openEpisode(season.seasonNumber, ep.episodeNumber) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                ep.rating?.let { "%.1f".format(it) } ?: "–", fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                color = if (ep.rating != null) Color.White else Watchd.Faint,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
