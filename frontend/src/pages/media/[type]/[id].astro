@@ -341,7 +341,7 @@ const money = (n: number) =>
               />
               <OnDisc discs={item.discs} />
               <!-- Where to Watch -->
-              {/* "Physical" would only repeat On disc above, so it goes when that shows. */}
+              {/* "Physical" would only repeat On your shelf above, so it goes when that shows. */}
               {(() => {
                 const services = (item.where_to_watch ?? []).filter((s: { type: string }) => !(s.type === "physical" && item.discs?.length));
                 return services.length > 0 && (

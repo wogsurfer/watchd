@@ -1,5 +1,5 @@
 ---
-// "On disc": your discs of a film or series, under the action buttons on its
+// "On your shelf": your discs of a film or series, under the action buttons on its
 // page. Each shows your format icon and the edition, box set or (for a
 // series) season; the Collection button above opens them. Discs owned before
 // and sold are dimmed; on order, for sale and wish list are labelled.
@@ -35,7 +35,7 @@ const label = (d: Disc) => (seriesTitle ? seasonOf(d.title) : d.in_set || d.edit
 
 {!!discs?.length && (
   <div class="disc-row">
-    <p class="disc-row-label">On disc</p>
+    <p class="disc-row-label">On your shelf</p>
     {discs.map((d) => {
       const icon = d.format ? formatIcons[d.format] : undefined;
       const state = discState[d.status];

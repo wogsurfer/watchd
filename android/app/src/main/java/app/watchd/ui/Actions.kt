@@ -259,7 +259,7 @@ private val discState = mapOf("sold" to "Previously owned", "ordered" to "On ord
 fun OnDiscChips(discs: List<Disc>, seriesTitle: String? = null, openDisc: (Int) -> Unit) {
     if (discs.isEmpty()) return
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("ON DISC", color = Watchd.Faint, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        Text("ON YOUR SHELF", color = Watchd.Faint, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
         discs.forEach { d ->
             val shape = RoundedCornerShape(10.dp)
             val wish = d.status == "wishlist"
