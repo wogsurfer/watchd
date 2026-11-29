@@ -342,25 +342,29 @@ const money = (n: number) =>
               />
               <OnDisc discs={item.discs} />
               <!-- Where to Watch -->
-              {item.where_to_watch && item.where_to_watch.length > 0 && (
-                <div class="mt-4 px-1">
-                  <p class="text-[10px] font-black uppercase tracking-widest text-zinc-500 mb-2">Where to watch</p>
-                  <div class="flex flex-wrap gap-2">
-                    {item.where_to_watch.map((s: { type: string; name: string; logo: string | null }) => (
-                      <div class="flex items-center gap-2 px-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg">
-                        {s.logo ? (
-                          <img src={s.logo} alt={s.name} class="w-5 h-5 rounded object-cover" />
-                        ) : (s.type === "plex" || s.type === "jellyfin" || s.type === "emby") ? (
-                          <img src={`/icons/${s.type}.svg`} alt={s.name} class="w-5 h-5 rounded object-cover" />
-                        ) : (
-                          <span class="text-zinc-400 text-xs">▶</span>
-                        )}
-                        <span class="text-zinc-300 text-xs font-semibold">{s.name}</span>
-                      </div>
-                    ))}
+              {/* "Physical" would only repeat On disc above, so it goes when that shows. */}
+              {(() => {
+                const services = (item.where_to_watch ?? []).filter((s: { type: string }) => !(s.type === "physical" && item.discs?.length));
+                return services.length > 0 && (
+                  <div class="watch-where">
+                    <p class="watch-where-label">Where to watch</p>
+                    <div class="watch-where-chips">
+                      {services.map((s: { type: string; name: string; logo: string | null }) => (
+                        <div class="watch-where-chip">
+                          {s.logo ? (
+                            <img src={s.logo} alt="" />
+                          ) : (s.type === "plex" || s.type === "jellyfin" || s.type === "emby") ? (
+                            <img src={`/icons/${s.type}.svg`} alt="" />
+                          ) : (
+                            <span class="watch-where-play">▶</span>
+                          )}
+                          <span>{s.name}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
               <WatchHistory watches={item.watch_history} />
             </div>
 
@@ -711,3 +715,14 @@ const money = (n: number) =>
     } catch { /* Stays hidden. */ }
   });
 </script>
+
+<style>
+  /* Where to watch, in the same chip style as On disc above it. */
+  .watch-where { display: flex; flex-direction: column; gap: 6px; margin-top: 1rem; padding: 0 4px; }
+  .watch-where-label { color: #71717a; font-size: 10px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; margin-bottom: -1px; }
+  .watch-where-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .watch-where-chip { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 6px; border-radius: 10px; background: var(--surface-hover); border: 1px solid var(--line-mid); color: var(--color-zinc-300); font-size: 12px; font-weight: 700; }
+  .watch-where-chip img { flex: none; width: 22px; height: 22px; border-radius: 4px; object-fit: cover; }
+  .watch-where-play { width: 22px; text-align: center; color: #a1a1aa; font-size: 11px; }
+  :global(html.light) .watch-where-chip { background: #f4f4f5; border-color: #d4d4d8; color: #27272a; }
+</style>
