@@ -526,6 +526,8 @@ async def lifespan(app: FastAPI):
     alerts_task = asyncio.create_task(alerts_loop(async_session))
     from core.show_list_moves import show_list_moves_loop
     show_lists_task = asyncio.create_task(show_list_moves_loop(async_session))
+    from routers.profile import credits_refresh_loop
+    credits_task = asyncio.create_task(credits_refresh_loop())
 
     yield
 
@@ -535,6 +537,7 @@ async def lifespan(app: FastAPI):
     emby_posters_task.cancel()
     alerts_task.cancel()
     show_lists_task.cancel()
+    credits_task.cancel()
 
     scheduler_task.cancel()
     watchlist_task.cancel()

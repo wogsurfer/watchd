@@ -1746,6 +1746,61 @@ async def abort_credits_backfill(current_user: User = Depends(get_current_user))
     return {"status": "ok"}
 
 
+def _credits_seasons_due(wanted, cached, now):
+    """The (tmdb show, season) pairs whose credits need fetching.
+
+    wanted: {(tmdb show, season): {watched episode numbers}}
+    cached: {(tmdb show, season): (data, fetched_at)}
+    A season is due when it was never fetched, is in an old format, or (once
+    a week at most) when a watched episode is missing from it or has no crew
+    yet, as TMDB often fills in a new episode's credits after it airs.
+    """
+    from datetime import timedelta as _TD
+
+    recent = now - _TD(days=7)
+    todo = []
+    for key, eps in wanted.items():
+        hit = cached.get(key)
+        if hit and (hit[0] or {}).get("v") == _CREDITS_CACHE_VERSION:
+            data, fetched = hit
+            if fetched and fetched > recent:
+                continue
+            have = (data or {}).get("eps") or {}
+            if all((have.get(str(e)) or {}).get("c") for e in eps):
+                continue
+        todo.append(key)
+    return todo
+
+
+_CREDITS_REFRESH_EVERY = 3 * 3600
+
+
+async def credits_refresh_loop() -> None:
+    """Fetch season credits for newly watched episodes on a timer, so the
+    stats page's Cast & Crew keeps up without pressing "Fetch episode credits"."""
+    from routers.media import get_user_tmdb_key
+
+    await asyncio.sleep(20 * 60)
+    while True:
+        try:
+            await _ensure_credits_table()
+            async with AsyncSessionLocal() as db:
+                user_ids = (await db.execute(select(User.id).order_by(User.id))).scalars().all()
+                keys = [(uid, await get_user_tmdb_key(db, uid)) for uid in user_ids]
+            for uid, key in keys:
+                if not key or _CREDITS_BACKFILL.get(uid, {}).get("running"):
+                    continue
+                _CREDITS_BACKFILL[uid] = {"running": True, "progress": 0, "total": 0, "done": False, "error": None}
+                await _run_credits_backfill(uid, key)
+                st = _CREDITS_BACKFILL[uid]
+                if st.get("total"):
+                    print(f"[credits] refreshed {st['progress']} seasons for user {uid}"
+                          + (f" ({st.get('failed')} failed)" if st.get("failed") else ""))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[credits] refresh failed: {exc}")
+        await asyncio.sleep(_CREDITS_REFRESH_EVERY)
+
+
 async def _run_credits_backfill(user_id: int, tmdb_key: str) -> None:
     from models.episode_credits import EpisodeCredits
     from datetime import datetime as _DT, timedelta as _TD
@@ -1778,15 +1833,7 @@ async def _run_credits_backfill(user_id: int, tmdb_key: str) -> None:
             )
             cached = {(t, s): (d, f) for t, s, d, f in cres.all()}
 
-        recent = _DT.utcnow() - _TD(days=7)
-        todo = []
-        for key, eps in wanted.items():
-            hit = cached.get(key)
-            if hit and (hit[0] or {}).get("v") == _CREDITS_CACHE_VERSION:
-                have = (hit[0] or {}).get("eps") or {}
-                if all(str(e) in have for e in eps) or (hit[1] and hit[1] > recent):
-                    continue
-            todo.append(key)
+        todo = _credits_seasons_due(wanted, cached, _DT.utcnow())
 
         state["total"] = len(todo)
         state["failed"] = 0
