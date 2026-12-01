@@ -770,7 +770,7 @@ const heroSubtitle =
       out.push(posterGrid(tv.top_shows, showHref, s => `<b>${num(s.episodes)}</b> ${s.episodes === 1 ? 'Episode' : 'Episodes'}`));
     }
     out.push(H3('TV Show Genres') + genreStrip(tv.genres, ['Show', 'Shows']));
-    out.push(H3('TV Show Release Years') + `<div class="ws-card">${barChart(tv.release_years, { tip: 'shows' })}</div>`);
+    if (!SINGLE_YEAR) out.push(H3('TV Show Release Years') + `<div class="ws-card">${barChart(tv.release_years, { tip: 'shows' })}</div>`);
     out.push(H3('TV Networks') + networkWall(tv.networks));
     if (((d.top_rated || {}).shows || []).length) {
       out.push(H3('Highest Rated TV Shows'));
@@ -804,7 +804,7 @@ const heroSubtitle =
       out.push(posterGrid(mv.top_movies, movieHref, m => [m.rating != null ? `<b>★ ${m.rating}</b>` : '', m.plays > 1 || m.rating == null ? `${num(m.plays)} ${m.plays === 1 ? 'Play' : 'Plays'}` : ''].filter(Boolean).join(' · ')));
     }
     out.push(H3('Movie Genres') + genreStrip(mv.genres, ['Movie', 'Movies']));
-    out.push(H3('Movies by Release Year') + `<div class="ws-card">${barChart(mv.release_years, { tip: 'movies' })}</div>`);
+    if (!SINGLE_YEAR) out.push(H3('Movies by Release Year') + `<div class="ws-card">${barChart(mv.release_years, { tip: 'movies' })}</div>`);
     const bo = mv.box_office;
     if (bo && bo.films) {
       out.push(H3('Box Office'));
