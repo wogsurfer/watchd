@@ -1564,6 +1564,8 @@ async def _so_build_people_uncached(db, movie_info, show_info, episodes_by_show)
     """
     categories = ["actors", "actresses", *_SO_CREW_CATEGORIES.keys()]
     acc = {cat: {} for cat in categories}
+    # Cast TMDB gives no gender for are counted as actors; the page says how many.
+    no_gender = set()
 
     def add(cat, person, title_key, title, year, ep_ids=None):
         pid = person.get("id") or person.get("name")
@@ -1592,6 +1594,8 @@ async def _so_build_people_uncached(db, movie_info, show_info, episodes_by_show)
             if not isinstance(person, dict):
                 continue
             cat = "actresses" if person.get("gender") == 1 else "actors"
+            if not person.get("gender"):
+                no_gender.add(person.get("id") or person.get("name"))
             add(cat, person, title_key, title, year, ep_ids)
         for person in crew:
             if not isinstance(person, dict):
@@ -1668,6 +1672,8 @@ async def _so_build_people_uncached(db, movie_info, show_info, episodes_by_show)
             ep = (season.get("eps") or {}).get(str(en)) or {}
             for p in [*(season.get("r") or []), *(ep.get("g") or [])]:
                 person = {"id": p[0], "name": p[1], "profile_path": p[2]}
+                if not p[3]:
+                    no_gender.add(p[0])
                 add("actresses" if p[3] == 1 else "actors", person, key, title, year, {media_id})
             for c in [*(season.get("sc") or []), *(ep.get("c") or [])]:
                 person = {"id": c[0], "name": c[1], "profile_path": c[2]}
@@ -1705,6 +1711,7 @@ async def _so_build_people_uncached(db, movie_info, show_info, episodes_by_show)
         out["_pending"] = pending
         # Everyone counted, not just the top 100 sent: {category: people}.
         out["_totals"] = {cat: len(people) for cat, people in acc.items()}
+        out["_totals"]["actors_no_gender"] = len(no_gender & acc["actors"].keys())
         return out
     return {}
 

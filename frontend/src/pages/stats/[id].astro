@@ -844,7 +844,9 @@ const heroSubtitle =
     const totals = people._totals || {};
     const heading = (key, label) => {
       const n = Number(totals[key] || 0);
-      return n ? `<h3 class="ws-h3">${esc(label)}<span class="ws-h3-count">${num(n)} ${n === 1 ? 'person' : 'people'}</span></h3>` : H3(label);
+      const unknown = key === 'actors' ? Number(totals.actors_no_gender || 0) : 0;
+      const extra = unknown ? ` · ${num(unknown)} with no gender listed` : '';
+      return n ? `<h3 class="ws-h3">${esc(label)}<span class="ws-h3-count">${num(n)} ${n === 1 ? 'person' : 'people'}${extra}</span></h3>` : H3(label);
     };
     return H2('Cast & Crew') + note + cats.map(([key, label]) => heading(key, label) + `<div data-people="${key}"></div>`).join('');
   }
