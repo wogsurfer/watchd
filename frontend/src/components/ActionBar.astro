@@ -66,7 +66,9 @@ const label = "hidden md:block text-[10px] font-bold uppercase tracking-wider le
 // active:   bg-[c]-500/20 text-[c]-400 hover:bg-[c]-500/30
 const watchActive = isSeries ? watchPct === 100 : watched;
 
-const listsCls    = inLists.length > 0
+// The film watchlist counts as a list for lighting the Lists button.
+const listed = inLists.length > 0 || !!inWatchlist;
+const listsCls    = listed
   ? "bg-sky-500/50 text-sky-300 hover:bg-sky-400/50"
   : "bg-zinc-800 text-zinc-500 hover:bg-sky-400/50 hover:text-sky-300";
 
@@ -156,7 +158,8 @@ const requestTitle = isMonitored
       <button
         data-action="list"
         data-in-lists={JSON.stringify(inLists)}
-        data-state={inLists.length > 0 ? "active" : "inactive"}
+        data-in-watchlist={String(!!inWatchlist)}
+        data-state={listed ? "active" : "inactive"}
         class={`${btn} ${btnW} ${!listOnly ? "border-r border-zinc-800/60" : ""} ${listsCls}`}
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

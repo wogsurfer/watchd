@@ -899,7 +899,8 @@ const bottomNavItem = (active: boolean) =>
                 ? [...JSON.parse(_activeListBtn.dataset.inLists ?? '[]'), Number(listId)]
                 : JSON.parse(_activeListBtn.dataset.inLists ?? '[]').filter((id: number) => id !== Number(listId));
               _activeListBtn.dataset.inLists = JSON.stringify(updated);
-              const nowInLists = updated.length > 0;
+              // A watchlist film stays lit with no other lists ticked.
+              const nowInLists = updated.length > 0 || _activeListBtn.dataset.inWatchlist === 'true';
               _activeListBtn.dataset.state = nowInLists ? 'active' : 'inactive';
 
               const isCard = _activeListBtn.parentElement?.classList.contains('grid');

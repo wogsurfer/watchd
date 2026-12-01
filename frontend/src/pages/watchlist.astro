@@ -30,7 +30,7 @@ const movies = shelfOnly ? all.filter((m) => m.on_shelf) : all;
 
     {movies.map((movie) => (
         <div class="wl-card">
-            <PosterCard item={movie} />
+            <PosterCard item={movie} inWatchlist />
             {movie.on_shelf && <span class="wl-shelf" title={`On your shelf (${movie.on_shelf})`}>{movie.on_shelf}</span>}
         </div>
     ))}

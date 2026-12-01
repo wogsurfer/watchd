@@ -13,9 +13,11 @@ import wWhite from "../assets/watchd-w-white.png";
 // credits), and Astro only bundles scoped CSS for pages that import it.
 interface Props {
     item: MediaItem | WatchlistMovie;
+    /** On the film watchlist (lights the list icon); defaults to the item's in_watchlist. */
+    inWatchlist?: boolean;
 }
 
-const { item } = Astro.props;
+const { item, inWatchlist: inWatchlistProp } = Astro.props;
 
 // Fields the list endpoints add for the action strip (not on every type)
 const extra = item as Partial<MediaItem> & Partial<WatchlistMovie> & {
@@ -35,6 +37,7 @@ const year = extra.year ?? extra.release_date?.slice(0, 4) ?? null;
 const watchPct = extra.watch_pct ?? 0;
 const watched = isSeries ? watchPct >= 100 : (extra.watched ?? false);
 const inLists = extra.in_lists ?? [];
+const inWatchlist = inWatchlistProp ?? extra.in_watchlist ?? false;
 const inLibrary = extra.in_library ?? false;
 const collectionPct = extra.collection_pct ?? (inLibrary ? 100 : 0);
 const collected = isSeries ? collectionPct > 0 : inLibrary;
@@ -120,8 +123,9 @@ const userRating =
                     class="wd-btn"
                     data-action="list"
                     data-in-lists={JSON.stringify(inLists)}
-                    data-state={inLists.length > 0 ? "active" : "inactive"}
-                    title="Add to list"
+                    data-in-watchlist={String(inWatchlist)}
+                    data-state={inLists.length > 0 || inWatchlist ? "active" : "inactive"}
+                    title={inWatchlist ? "On your watchlist" : "Add to list"}
                     aria-label="Add to list"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

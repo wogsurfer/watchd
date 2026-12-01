@@ -620,6 +620,7 @@ export interface MediaItem {
     watch_source: string | null;
   }[];
   in_lists?: number[];
+  in_watchlist?: boolean;
   collection_pct?: number;
   watch_pct?: number;
   is_monitored?: boolean;
