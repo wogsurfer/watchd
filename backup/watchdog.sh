@@ -43,6 +43,15 @@ free_gb() {
     df -Pk "$1" 2>/dev/null | awk 'NR==2 { printf "%d", $4 / 1048576 }'
 }
 
+# curl a URL quietly; on failure, log the time, which check it was and curl's
+# error (the log is shared by every check). Usage: probe NAME CURL-ARGS...
+probe() {
+    label=$1; shift
+    err=$(curl -fsS -o /dev/null "$@" 2>&1) && return 0
+    echo "$(date '+%Y-%m-%d %H:%M:%S') watchdog: $label check failed: $err"
+    return 1
+}
+
 # The services' failure counts and down flags, kept in files by name.
 STATE=/tmp/watchdog
 mkdir -p "$STATE"
@@ -50,7 +59,7 @@ check_service() {
     name=$1; url=$2
     n=$(cat "$STATE/$name.fails" 2>/dev/null || echo 0)
     was=$(cat "$STATE/$name.down" 2>/dev/null || echo 0)
-    if curl -fsS -m 20 -o /dev/null "$url"; then
+    if probe "$name" -m 20 "$url"; then
         [ "$was" = 1 ] && notify "$name is back up" "$name is answering again." default white_check_mark
         echo 0 > "$STATE/$name.fails"; echo 0 > "$STATE/$name.down"
     else
@@ -66,7 +75,7 @@ check_service() {
 sleep 120
 echo "watchdog: watching $URL every $CHECK_MINUTES minutes"
 while true; do
-    if curl -fsS -m 20 -o /dev/null "$URL"; then
+    if probe Watchd -m 20 "$URL"; then
         if [ "$down" = 1 ]; then
             notify "Watchd is back up" "The site is answering again." default white_check_mark
         fi
@@ -93,7 +102,7 @@ while true; do
 
     # Still here and the site is answering: tell the outside check.
     if [ -n "${HEARTBEAT_URL:-}" ] && [ "$down" = 0 ]; then
-        curl -fsS -m 15 -o /dev/null "$HEARTBEAT_URL" || echo "watchdog: heartbeat didn't go through"
+        probe heartbeat -m 15 "$HEARTBEAT_URL" || true
     fi
 
     for svc in $SERVICES; do
