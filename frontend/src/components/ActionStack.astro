@@ -43,6 +43,7 @@ const {
   mediaType,
   watched,
   inLists,
+  inWatchlist = false,
   inLibrary,
   collectionPct,
   watchPct = 0,
@@ -125,6 +126,21 @@ const requestTitle = isMonitored
     >
       <svg class="as-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={userRating != null ? "currentColor" : "none"} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
       <span class="as-value as-value--lead">{userRating != null ? fmtRating(userRating) : "Rate"}</span>
+    </button>
+  )}
+
+  {mediaType === "movie" && (
+    <!-- The film watchlist (the one Radarr downloads from) is separate from
+         the lists under Lists, so it gets its own button. -->
+    <button
+      data-action="watchlist"
+      data-in-watchlist={String(inWatchlist)}
+      data-state={inWatchlist ? "active" : "inactive"}
+      data-tone="amber"
+      title={inWatchlist ? "Remove from watchlist" : "Add to watchlist"}
+    >
+      <svg class="as-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={inWatchlist ? "currentColor" : "none"} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      <strong>Watchlist</strong>
     </button>
   )}
 
