@@ -528,6 +528,8 @@ async def lifespan(app: FastAPI):
     show_lists_task = asyncio.create_task(show_list_moves_loop(async_session))
     from routers.profile import credits_refresh_loop
     credits_task = asyncio.create_task(credits_refresh_loop())
+    from core.metadata_gaps import metadata_gaps_loop
+    gaps_task = asyncio.create_task(metadata_gaps_loop(async_session))
 
     yield
 
@@ -538,6 +540,7 @@ async def lifespan(app: FastAPI):
     alerts_task.cancel()
     show_lists_task.cancel()
     credits_task.cancel()
+    gaps_task.cancel()
 
     scheduler_task.cancel()
     watchlist_task.cancel()
