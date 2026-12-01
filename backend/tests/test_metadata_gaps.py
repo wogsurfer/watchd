@@ -1,11 +1,11 @@
 import os
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from core.metadata_gaps import due
+from core.metadata_gaps import due, rating_due, season_due, season_gaps
 
 TODAY = date(2026, 12, 1)
 
@@ -21,6 +21,39 @@ class DueTests(unittest.TestCase):
     def test_failed_lookup_waits_a_week(self):
         self.assertFalse(due({"gaps_checked": "2026-11-28"}, "credits", TODAY))
         self.assertTrue(due({"gaps_checked": "2026-11-24"}, "credits", TODAY))
+
+
+class RatingDueTests(unittest.TestCase):
+    AGE = timedelta(days=30)
+
+    def test_never_checked_is_due(self):
+        self.assertTrue(rating_due(7.5, None, self.AGE, TODAY))
+
+    def test_rated_waits_for_age(self):
+        self.assertFalse(rating_due(7.5, {"rating_checked": "2026-11-10"}, self.AGE, TODAY))
+        self.assertTrue(rating_due(7.5, {"rating_checked": "2026-10-31"}, self.AGE, TODAY))
+
+    def test_missing_rating_retries_weekly(self):
+        self.assertTrue(rating_due(None, {"rating_checked": "2026-11-24"}, self.AGE, TODAY))
+        self.assertFalse(rating_due(0, {"rating_checked": "2026-11-28"}, self.AGE, TODAY))
+
+
+class SeasonDueTests(unittest.TestCase):
+    def test_unchecked_episode_makes_season_due(self):
+        self.assertTrue(season_due([(True, "2020-01-01", date(2026, 11, 30)), (True, "2020-01-08", None)], TODAY))
+
+    def test_complete_season_waits_sixty_days(self):
+        eps = [(True, "2020-01-01", date(2026, 10, 10))]
+        self.assertFalse(season_due(eps, TODAY))
+        self.assertTrue(season_due([(True, "2020-01-01", date(2026, 10, 1))], TODAY))
+
+    def test_aired_gap_retries_weekly(self):
+        self.assertTrue(season_due([(False, "2026-10-14", date(2026, 11, 24))], TODAY))
+        self.assertFalse(season_due([(False, "2026-10-14", date(2026, 11, 28))], TODAY))
+
+    def test_unaired_gap_is_not_a_gap(self):
+        self.assertFalse(season_gaps([(False, "2026-12-20", date(2026, 11, 24))], TODAY))
+        self.assertFalse(season_gaps([(False, None, date(2026, 11, 24))], TODAY))
 
 
 if __name__ == "__main__":

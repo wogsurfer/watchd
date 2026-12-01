@@ -8,6 +8,13 @@ title out: a film with no cast, crew or studios; a show with no network.
 Once a day this finds films with no credits and shows with no networks and
 fetches them. A title TMDB still can't fill is tried again after a week.
 An edition (tmdb_data["edition_of"]) borrows its film's credits instead.
+
+It also keeps the saved TMDB ratings (shown and sorted on in lists, history
+and the watchlist) from going stale, and fills episodes' missing runtimes,
+which the hours stats need: a slice of films, shows and seasons each day,
+gaps first, so every film and show is re-checked about monthly and every
+season about every two months. The show page's ratings heat map reads TMDB
+live and doesn't depend on this.
 """
 from __future__ import annotations
 
@@ -109,6 +116,148 @@ async def fill_gaps(db, api_key: str, today: date | None = None) -> tuple[int, i
     return filled_films, filled_shows
 
 
+RATED = "rating_checked"
+FILM_RATING_AGE = timedelta(days=30)
+SHOW_RATING_AGE = timedelta(days=30)
+SEASON_RATING_AGE = timedelta(days=60)
+FILMS_PER_DAY = 150
+SHOWS_PER_DAY = 50
+SEASONS_PER_DAY = 60
+
+
+def checked_on(tmdb_data: dict | None, key: str = RATED) -> date | None:
+    try:
+        return date.fromisoformat((tmdb_data or {}).get(key) or "")
+    except ValueError:
+        return None
+
+
+def rating_due(rating: float | None, tmdb_data: dict | None, age: timedelta, today: date) -> bool:
+    """A saved TMDB rating is due a re-check when it's missing (weekly) or older than `age`."""
+    checked = checked_on(tmdb_data)
+    if checked is None:
+        return True
+    return today - checked >= (RETRY_AFTER if not rating else age)
+
+
+def season_gaps(episodes: list[tuple], today: date) -> bool:
+    """episodes: (complete, release_date, checked) for one season, where
+    complete means it has both a runtime and a rating. True if an aired
+    episode lacks either."""
+    today_iso = today.isoformat()
+    return any(not complete and release and release <= today_iso for complete, release, _ in episodes)
+
+
+def season_due(episodes: list[tuple], today: date) -> bool:
+    """Due when never checked, when an aired episode lacks a runtime or
+    rating (weekly), or when the ratings are SEASON_RATING_AGE old."""
+    checked = [c for _, _, c in episodes]
+    if None in checked or not checked:
+        return True
+    age = RETRY_AFTER if season_gaps(episodes, today) else SEASON_RATING_AGE
+    return today - min(checked) >= age
+
+
+async def refresh_ratings(db, api_key: str, today: date | None = None) -> tuple[int, int, int]:
+    """Re-fetch saved TMDB ratings (films, shows, episodes) and episodes'
+    missing runtimes, a slice a day, missing ones first then the oldest.
+    Returns (films, shows, seasons) checked."""
+    from core import tmdb
+    from models.media import Media, MediaType
+    from models.show import Show
+
+    today = today or date.today()
+    stamp = today.isoformat()
+    sem = asyncio.Semaphore(5)
+
+    async def fetch(call, *args):
+        async with sem:
+            try:
+                return await call(*args, api_key=api_key)
+            except Exception:  # noqa: BLE001
+                return None
+
+    def order(rating, data):
+        return (bool(rating), checked_on(data) or date.min)
+
+    # Films (an edition keeps its own rating, so it's left alone).
+    films = (await db.execute(
+        select(Media).where(Media.media_type == MediaType.movie, Media.tmdb_id.is_not(None))
+    )).scalars().all()
+    films = [m for m in films if not (m.tmdb_data or {}).get("edition_of")
+             and rating_due(m.tmdb_rating, m.tmdb_data, FILM_RATING_AGE, today)]
+    films = sorted(films, key=lambda m: order(m.tmdb_rating, m.tmdb_data))[:FILMS_PER_DAY]
+    for media, data in zip(films, await asyncio.gather(*(fetch(tmdb.get_movie_light, m.tmdb_id) for m in films))):
+        if data is None:
+            continue
+        if data.get("vote_average"):
+            media.tmdb_rating = data["vote_average"]
+        if not media.runtime and data.get("runtime"):
+            media.runtime = data["runtime"]
+        media.tmdb_data = {**(media.tmdb_data or {}), RATED: stamp}
+    await db.commit()
+
+    shows = (await db.execute(select(Show).where(Show.tmdb_id.is_not(None)))).scalars().all()
+    shows = [s for s in shows if rating_due(s.tmdb_rating, s.tmdb_data, SHOW_RATING_AGE, today)]
+    shows = sorted(shows, key=lambda s: order(s.tmdb_rating, s.tmdb_data))[:SHOWS_PER_DAY]
+    for show, data in zip(shows, await asyncio.gather(*(fetch(tmdb.get_show_light, s.tmdb_id) for s in shows))):
+        if data is None:
+            continue
+        if data.get("vote_average"):
+            show.tmdb_rating = data["vote_average"]
+        show.tmdb_data = {**(show.tmdb_data or {}), RATED: stamp}
+    await db.commit()
+
+    # Episodes, a season at a time (one TMDB call each). Read light columns
+    # first; load full rows only for the seasons picked today.
+    rows = (await db.execute(
+        select(Show.tmdb_id, Media.season_number, Media.runtime, Media.release_date,
+               Media.tmdb_rating, Media.tmdb_data[RATED].astext)
+        .join(Show, Show.id == Media.show_id)
+        .where(Media.media_type == MediaType.episode, Show.tmdb_id.is_not(None),
+               Media.season_number.is_not(None), Media.episode_number.is_not(None))
+    )).all()
+    seasons: dict[tuple[int, int], list[tuple]] = {}
+    for show_tmdb, season, runtime, release, rating, rated in rows:
+        seasons.setdefault((show_tmdb, season), []).append(
+            (bool(runtime and rating), release, checked_on({RATED: rated})))
+    no_runtime = {
+        (show_tmdb, season) for show_tmdb, season, runtime, release, _, _ in rows
+        if not runtime and release and release <= stamp
+    }
+    due_seasons = [k for k, eps in seasons.items() if season_due(eps, today)]
+    # Missing runtimes first (the hours stats need them), then other gaps,
+    # then the longest unchecked.
+    due_seasons.sort(key=lambda k: (
+        k not in no_runtime,
+        not season_gaps(seasons[k], today),
+        min((c or date.min for _, _, c in seasons[k]), default=date.min),
+    ))
+    due_seasons = due_seasons[:SEASONS_PER_DAY]
+
+    fetched = await asyncio.gather(*(fetch(tmdb.get_season, t, n) for t, n in due_seasons))
+    for (show_tmdb, season), data in zip(due_seasons, fetched):
+        if data is None:
+            continue
+        by_number = {ep.get("episode_number"): ep for ep in data.get("episodes") or []}
+        episodes = (await db.execute(
+            select(Media).join(Show, Show.id == Media.show_id).where(
+                Media.media_type == MediaType.episode, Show.tmdb_id == show_tmdb,
+                Media.season_number == season,
+            )
+        )).scalars().all()
+        for media in episodes:
+            ep = by_number.get(media.episode_number)
+            if ep:
+                if ep.get("vote_average"):
+                    media.tmdb_rating = ep["vote_average"]
+                if not media.runtime and ep.get("runtime"):
+                    media.runtime = ep["runtime"]
+            media.tmdb_data = {**(media.tmdb_data or {}), RATED: stamp}
+        await db.commit()
+    return len(films), len(shows), len(due_seasons)
+
+
 async def metadata_gaps_loop(session_factory) -> None:
     from models.users import User
     from routers.media import check_tmdb_key, get_user_tmdb_key
@@ -126,7 +275,10 @@ async def metadata_gaps_loop(session_factory) -> None:
                 if api_key:
                     films, shows = await fill_gaps(db, api_key)
                     if films or shows:
-                        print(f"metadata gaps: filled {films} films, {shows} shows")
+                        print(f"metadata gaps: filled {films} films, {shows} shows", flush=True)
+                    films, shows, seasons = await refresh_ratings(db, api_key)
+                    print(f"metadata gaps: ratings checked for {films} films, {shows} shows, "
+                          f"{seasons} seasons", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"metadata gaps: check failed: {e}")
         await asyncio.sleep(EVERY)
