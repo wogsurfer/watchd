@@ -1703,6 +1703,8 @@ async def _so_build_people_uncached(db, movie_info, show_info, episodes_by_show)
 
     if any(out.values()):
         out["_pending"] = pending
+        # Everyone counted, not just the top 100 sent: {category: people}.
+        out["_totals"] = {cat: len(people) for cat, people in acc.items()}
         return out
     return {}
 

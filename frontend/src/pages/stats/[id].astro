@@ -127,6 +127,7 @@ const heroSubtitle =
   [data-tip] { cursor: default; }
   .ws-seeall { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: .14em; color: #8a8a8a; text-decoration: none; transition: color .15s ease; }
   .ws-seeall:hover { color: #e50914; }
+  .ws-h3-count { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: .14em; color: #8a8a8a; }
   .ws-axis { display: flex; gap: 4px; margin-top: 8px; }
   .ws-axis span { flex: 1 1 0; min-width: 8px; text-align: center; font-size: 10px; font-weight: 700; color: #6b6b6b; white-space: nowrap; overflow: visible; }
   .ws-empty { margin: 8px 0; font-size: 14px; color: #686868; }
@@ -840,7 +841,12 @@ const heroSubtitle =
       ? `<div class="ws-credits-note"><span>TV credits are counted per watched episode (season regulars and crew, guest stars and episode crew) once season credits are fetched. ${num(pending)} seasons are still using the show's overall cast list.</span><button class="ws-btn" id="ws-fetch-credits">Fetch episode credits</button></div>`
       : '';
     if (!cats.length && !note) return '';
-    return H2('Cast & Crew') + note + cats.map(([key, label]) => H3(label) + `<div data-people="${key}"></div>`).join('');
+    const totals = people._totals || {};
+    const heading = (key, label) => {
+      const n = Number(totals[key] || 0);
+      return n ? `<h3 class="ws-h3">${esc(label)}<span class="ws-h3-count">${num(n)} ${n === 1 ? 'person' : 'people'}</span></h3>` : H3(label);
+    };
+    return H2('Cast & Crew') + note + cats.map(([key, label]) => heading(key, label) + `<div data-people="${key}"></div>`).join('');
   }
 
   function render(d) {
