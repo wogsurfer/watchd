@@ -824,6 +824,20 @@ const bottomNavItem = (active: boolean) =>
     let _listTmdbId = '';
     let _listMediaType = '';
 
+    // Light the Lists button when the item is on any list, or (films) the watchlist.
+    function paintListBtn(btn: HTMLElement) {
+      const on = JSON.parse(btn.dataset.inLists ?? '[]').length > 0 || btn.dataset.inWatchlist === 'true';
+      btn.dataset.state = on ? 'active' : 'inactive';
+      const isCard = btn.parentElement?.classList.contains('grid');
+      if (on) {
+        btn.classList.remove('bg-zinc-800', 'bg-zinc-900', 'text-zinc-500', 'text-zinc-400', 'hover:bg-sky-500/10', 'hover:text-sky-400');
+        btn.classList.add(...(isCard ? ['bg-sky-500/20', 'text-sky-400'] : ['bg-sky-500/50', 'text-sky-300', 'hover:bg-sky-400/50']));
+      } else {
+        btn.classList.remove('bg-sky-500/20', 'bg-sky-500/50', 'text-sky-400', 'text-sky-300', 'hover:bg-sky-500/40', 'hover:bg-sky-400/50');
+        btn.classList.add(...(isCard ? ['bg-zinc-900', 'text-zinc-400'] : ['bg-zinc-800', 'text-zinc-500']), 'hover:bg-sky-500/10', 'hover:text-sky-400');
+      }
+    }
+
     function closeListPopover() {
       document.getElementById('list-popover')!.classList.add('hidden');
       _activeListBtn = null;
@@ -853,18 +867,40 @@ const bottomNavItem = (active: boolean) =>
       } catch { lists = []; }
 
       const currentLists: number[] = JSON.parse(btn.dataset.inLists ?? '[]');
+      // Films also get the watchlist (the one Radarr downloads from), first.
+      const isFilm = mediaType === 'movie';
 
-      if (!lists.length) {
+      if (!lists.length && !isFilm) {
         itemsEl.innerHTML = '<div class="px-3 py-2 text-xs text-zinc-500">No lists yet.</div>';
         return;
       }
 
-      itemsEl.innerHTML = lists.map(l => `
+      itemsEl.innerHTML = (isFilm ? `
+        <label class="flex items-center gap-2 px-3 py-2 hover:bg-zinc-800 cursor-pointer transition">
+          <input type="checkbox" data-watchlist ${btn.dataset.inWatchlist === 'true' ? 'checked' : ''}
+            class="w-3.5 h-3.5 rounded accent-blue-500" />
+          <span class="text-sm text-zinc-200 truncate">Watchlist</span>
+        </label>` : '') + lists.map(l => `
         <label class="flex items-center gap-2 px-3 py-2 hover:bg-zinc-800 cursor-pointer transition">
           <input type="checkbox" data-list-id="${esc(String(l.id))}" ${currentLists.includes(l.id) ? 'checked' : ''}
             class="w-3.5 h-3.5 rounded accent-blue-500" />
           <span class="text-sm text-zinc-200 truncate">${esc(l.name)}</span>
         </label>`).join('');
+
+      itemsEl.querySelector<HTMLInputElement>('input[data-watchlist]')?.addEventListener('change', async (ev) => {
+        const cb = ev.currentTarget as HTMLInputElement;
+        try {
+          if (cb.checked) {
+            await apiFetch(`/watchlist?tmdb_id=${Number(_listTmdbId)}`, 'POST');
+          } else {
+            await apiFetch(`/watchlist/${Number(_listTmdbId)}`, 'DELETE');
+          }
+          if (_activeListBtn) {
+            _activeListBtn.dataset.inWatchlist = String(cb.checked);
+            paintListBtn(_activeListBtn);
+          }
+        } catch { cb.checked = !cb.checked; }
+      });
 
       itemsEl.querySelectorAll<HTMLInputElement>('input[data-list-id]').forEach(cb => {
         cb.addEventListener('change', async () => {
@@ -899,26 +935,7 @@ const bottomNavItem = (active: boolean) =>
                 ? [...JSON.parse(_activeListBtn.dataset.inLists ?? '[]'), Number(listId)]
                 : JSON.parse(_activeListBtn.dataset.inLists ?? '[]').filter((id: number) => id !== Number(listId));
               _activeListBtn.dataset.inLists = JSON.stringify(updated);
-              // A watchlist film stays lit with no other lists ticked.
-              const nowInLists = updated.length > 0 || _activeListBtn.dataset.inWatchlist === 'true';
-              _activeListBtn.dataset.state = nowInLists ? 'active' : 'inactive';
-
-              const isCard = _activeListBtn.parentElement?.classList.contains('grid');
-              if (nowInLists) {
-                _activeListBtn.classList.remove('bg-zinc-800', 'bg-zinc-900', 'text-zinc-500', 'text-zinc-400', 'hover:bg-sky-500/10', 'hover:text-sky-400');
-                if (isCard) {
-                  _activeListBtn.classList.add('bg-sky-500/20', 'text-sky-400');
-                } else {
-                  _activeListBtn.classList.add('bg-sky-500/50', 'text-sky-300', 'hover:bg-sky-400/50');
-                }
-              } else {
-                _activeListBtn.classList.remove('bg-sky-500/20', 'bg-sky-500/50', 'text-sky-400', 'text-sky-300', 'hover:bg-sky-500/40', 'hover:bg-sky-400/50');
-                if (isCard) {
-                  _activeListBtn.classList.add('bg-zinc-900', 'text-zinc-400', 'hover:bg-sky-500/10', 'hover:text-sky-400');
-                } else {
-                  _activeListBtn.classList.add('bg-zinc-800', 'text-zinc-500', 'hover:bg-sky-500/10', 'hover:text-sky-400');
-                }
-              }
+              paintListBtn(_activeListBtn);
             }
           } catch { cb.checked = !cb.checked; }
         });
