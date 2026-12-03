@@ -1800,6 +1800,7 @@ async def delete_single_event(
         raise HTTPException(status_code=404, detail="Event not found")
 
     media_id = event.media_id
+    deleted_at = event.watched_at
     now = time.time()
     for key in [k for k, (at, _, _) in _recently_deleted.items() if now - at > _UNDO_SECONDS]:
         del _recently_deleted[key]
@@ -1825,8 +1826,52 @@ async def delete_single_event(
     )
     if remaining.scalar() == 0:
         await _push_watch_state(db, current_user.id, [media_id], watched=False)
+    else:
+        await _restamp_mdblist(db, current_user.id, media_id, deleted_at)
 
     return {"status": "ok"}
+
+
+async def _restamp_mdblist(db: AsyncSession, user_id: int, media_id: int, deleted_at: datetime | None) -> None:
+    """MDBList keeps one watched date per title. When the play just deleted
+    was the latest one, take the title off and put it back with the latest
+    play left, so a deleted rewatch doesn't stay on MDBList (it showed in
+    MDBList's year grid)."""
+    settings = (await db.execute(select(UserSettings).where(UserSettings.user_id == user_id))).scalar_one_or_none()
+    if not (settings and settings.mdblist_push_watched and settings.mdblist_api_key):
+        return
+    from routers.sync import _latest_watched_at
+    latest = (await _latest_watched_at(db, user_id, [media_id])).get(media_id)
+    if deleted_at is not None and latest is not None and latest >= deleted_at:
+        return
+    media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
+    if not media:
+        return
+    show = None
+    if media.media_type == MediaType.episode and media.show_id:
+        show = (await db.execute(select(Show).where(Show.id == media.show_id))).scalar_one_or_none()
+
+    from core import mdblist as mdblist_client
+    from routers.mdblist import _empty_payload, _merge_show_entries, _payload_item
+
+    def payload(watched_at: datetime | None = None):
+        body = _empty_payload()
+        item = _payload_item(media, show=show, watched_at=watched_at) if watched_at else _payload_item(media, show=show)
+        if not item:
+            return None
+        body[item[0]].append(item[1])
+        body["shows"] = _merge_show_entries(body["shows"])
+        return body
+
+    gone = payload()
+    if not gone:
+        return
+    try:
+        await mdblist_client.remove_watched(settings.mdblist_api_key, gone)
+        if latest is not None:
+            await mdblist_client.push_watched(settings.mdblist_api_key, payload(latest))
+    except mdblist_client.MDBListAPIError as exc:
+        print(f"[mdblist] re-dating {media.title} after a deleted play failed: {exc}", flush=True)
 
 
 @router.post("/event/{event_id}/undo")
@@ -1840,14 +1885,11 @@ async def undo_delete_event(
     if not saved or saved[1] != current_user.id or time.time() - saved[0] > _UNDO_SECONDS:
         raise HTTPException(status_code=404, detail="Too late to undo")
     fields = saved[2]
-    had_plays = (await db.execute(
-        select(func.count()).where(WatchEvent.user_id == current_user.id, WatchEvent.media_id == fields["media_id"])
-    )).scalar()
     db.add(WatchEvent(id=event_id, user_id=current_user.id, **fields))
     await db.commit()
     del _recently_deleted[event_id]
-    if not had_plays:
-        await _push_watch_state(db, current_user.id, [fields["media_id"]], watched=True)
+    # Pushed even when other plays remain: the delete may have re-dated it on MDBList.
+    await _push_watch_state(db, current_user.id, [fields["media_id"]], watched=True)
     return {"status": "ok"}
 
 
