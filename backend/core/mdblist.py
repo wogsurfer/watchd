@@ -296,3 +296,14 @@ async def push_watchlist(
 
 async def remove_watchlist(api_key: str, payload: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
     return await _push("/watchlist/items/remove", api_key, payload)
+
+
+async def get_plays(api_key: str, mediatype: str, provider: str, provider_id: str | int) -> list[dict[str, Any]]:
+    """Every recorded play of one item: [{"play_id": 1, "watched_at": "..."}], newest first."""
+    data = await _request("GET", f"/sync/history/{mediatype}/{provider}/{provider_id}", api_key)
+    return list(data.get("plays") or [])
+
+
+async def remove_plays(api_key: str, play_ids: list[int]) -> dict[str, Any]:
+    """Remove single plays; MDBList re-dates the item from the plays left."""
+    return await _request("POST", "/sync/watched/plays/remove", api_key, payload={"play_ids": play_ids})

@@ -1833,45 +1833,40 @@ async def delete_single_event(
 
 
 async def _restamp_mdblist(db: AsyncSession, user_id: int, media_id: int, deleted_at: datetime | None) -> None:
-    """MDBList keeps one watched date per title. When the play just deleted
-    was the latest one, take the title off and put it back with the latest
-    play left, so a deleted rewatch doesn't stay on MDBList (it showed in
-    MDBList's year grid)."""
+    """A film's play was deleted but others remain: remove the matching play
+    on MDBList too. MDBList keeps every play (its yearly Watch Gallery shows
+    them), so a deleted rewatch, or an undated play later re-added with a
+    date, otherwise stays there. Any MDBList play matching none of the plays
+    left in Watchd (to the minute) goes."""
     settings = (await db.execute(select(UserSettings).where(UserSettings.user_id == user_id))).scalar_one_or_none()
     if not (settings and settings.mdblist_push_watched and settings.mdblist_api_key):
         return
-    from routers.sync import _latest_watched_at
-    latest = (await _latest_watched_at(db, user_id, [media_id])).get(media_id)
-    if deleted_at is not None and latest is not None and latest >= deleted_at:
-        return
     media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
-    if not media:
+    if not media or media.media_type != MediaType.movie or not media.tmdb_id:
         return
-    show = None
-    if media.media_type == MediaType.episode and media.show_id:
-        show = (await db.execute(select(Show).where(Show.id == media.show_id))).scalar_one_or_none()
+    kept = (await db.execute(
+        select(WatchEvent.watched_at).where(
+            WatchEvent.user_id == user_id, WatchEvent.media_id == media_id, WatchEvent.completed.is_(True),
+        )
+    )).scalars().all()
+    kept_minutes = {w.replace(second=0, microsecond=0) for w in kept if w is not None}
 
     from core import mdblist as mdblist_client
-    from routers.mdblist import _empty_payload, _merge_show_entries, _payload_item
-
-    def payload(watched_at: datetime | None = None):
-        body = _empty_payload()
-        item = _payload_item(media, show=show, watched_at=watched_at) if watched_at else _payload_item(media, show=show)
-        if not item:
-            return None
-        body[item[0]].append(item[1])
-        body["shows"] = _merge_show_entries(body["shows"])
-        return body
-
-    gone = payload()
-    if not gone:
-        return
     try:
-        await mdblist_client.remove_watched(settings.mdblist_api_key, gone)
-        if latest is not None:
-            await mdblist_client.push_watched(settings.mdblist_api_key, payload(latest))
+        plays = await mdblist_client.get_plays(settings.mdblist_api_key, "movie", "tmdb", media.tmdb_id)
+        stray = []
+        for play in plays:
+            try:
+                at = datetime.fromisoformat(str(play["watched_at"]).replace("Z", "+00:00")).replace(tzinfo=None)
+            except (KeyError, ValueError):
+                continue
+            if at.replace(second=0, microsecond=0) not in kept_minutes:
+                stray.append(play["play_id"])
+        # Never empty the title on MDBList while Watchd still has a play of it.
+        if stray and len(stray) < len(plays):
+            await mdblist_client.remove_plays(settings.mdblist_api_key, stray)
     except mdblist_client.MDBListAPIError as exc:
-        print(f"[mdblist] re-dating {media.title} after a deleted play failed: {exc}", flush=True)
+        print(f"[mdblist] removing a deleted play of {media.title} failed: {str(exc).split('apikey')[0]}", flush=True)
 
 
 @router.post("/event/{event_id}/undo")
@@ -1888,8 +1883,10 @@ async def undo_delete_event(
     db.add(WatchEvent(id=event_id, user_id=current_user.id, **fields))
     await db.commit()
     del _recently_deleted[event_id]
-    # Pushed even when other plays remain: the delete may have re-dated it on MDBList.
-    await _push_watch_state(db, current_user.id, [fields["media_id"]], watched=True)
+    # Pushed with the restored play's own date: MDBList keeps every play, and
+    # the delete may have removed this one there.
+    await _push_watch_state(db, current_user.id, [fields["media_id"]], watched=True,
+                            watched_at_by_media={fields["media_id"]: fields["watched_at"]})
     return {"status": "ok"}
 
 
