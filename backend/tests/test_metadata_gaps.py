@@ -5,6 +5,7 @@ from datetime import date, timedelta
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
+from core import metadata_gaps
 from core.metadata_gaps import due, rating_due, season_due, season_gaps
 
 TODAY = date(2026, 12, 1)
@@ -58,3 +59,26 @@ class SeasonDueTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoxOfficeDueTests(unittest.TestCase):
+    today = date(2026, 12, 6)
+
+    def test_never_checked_is_due(self):
+        self.assertTrue(metadata_gaps.box_office_due("1999-01-01", {}, self.today))
+
+    def test_recent_film_weekly(self):
+        data = {metadata_gaps.BOX_OFFICE: "2026-11-30"}
+        self.assertFalse(metadata_gaps.box_office_due("2026-07-29", data, self.today))
+        data = {metadata_gaps.BOX_OFFICE: "2026-11-29"}
+        self.assertTrue(metadata_gaps.box_office_due("2026-07-29", data, self.today))
+
+    def test_older_film_quarterly(self):
+        data = {metadata_gaps.BOX_OFFICE: "2026-10-01"}
+        self.assertFalse(metadata_gaps.box_office_due("1997-12-19", data, self.today))
+        data = {metadata_gaps.BOX_OFFICE: "2026-09-01"}
+        self.assertTrue(metadata_gaps.box_office_due("1997-12-19", data, self.today))
+
+    def test_no_release_date_is_quarterly(self):
+        data = {metadata_gaps.BOX_OFFICE: "2026-11-01"}
+        self.assertFalse(metadata_gaps.box_office_due(None, data, self.today))

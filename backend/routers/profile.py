@@ -2169,7 +2169,9 @@ async def get_stats_overview(
             select(
                 Media.id, Media.tmdb_id, Media.title, Media.poster_path, Media.release_date,
                 Media.tmdb_data["genres"], Media.tmdb_data["production_companies"],
-                Media.tmdb_data["budget"].astext, Media.tmdb_data["revenue"].astext,
+                # MDBList's (Box Office Mojo's) figures, else TMDB's.
+                func.coalesce(Media.tmdb_data["mdb_budget"].astext, Media.tmdb_data["budget"].astext),
+                func.coalesce(Media.tmdb_data["mdb_revenue"].astext, Media.tmdb_data["revenue"].astext),
             ).where(Media.id.in_(movie_media_ids[start:start + 500]))
         )
         movie_rows.extend(res.all())

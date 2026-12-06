@@ -5505,9 +5505,10 @@ async def get_media_details(
             "franchise": franchise,
             "production_companies": production_companies,
             "production_countries": production_countries,
-            # TMDB has 0 for unknown, so only real figures (US dollars).
-            "budget": data.get("budget") or None,
-            "revenue": data.get("revenue") or None,
+            # MDBList's (Box Office Mojo's) figures when stored, else TMDB's,
+            # which has 0 for unknown, so only real figures (US dollars).
+            "budget": ((media.tmdb_data or {}).get("mdb_budget") if media else None) or data.get("budget") or None,
+            "revenue": ((media.tmdb_data or {}).get("mdb_revenue") if media else None) or data.get("revenue") or None,
             "crew": await source_work.with_source_credits(
                 [
                     {

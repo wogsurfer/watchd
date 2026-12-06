@@ -15,6 +15,12 @@ which the hours stats need: a slice of films, shows and seasons each day,
 gaps first, so every film and show is re-checked about monthly and every
 season about every two months. The show page's ratings heat map reads TMDB
 live and doesn't depend on this.
+
+And it keeps each film's box office from MDBList, whose grosses are Box
+Office Mojo's (more current than TMDB's: re-releases, films still in
+cinemas). 200 films go in one lookup, so it costs a handful of the key's
+1,000 daily lookups. A film released in the last year is re-checked weekly,
+others every quarter. The stats prefer these and fall back to TMDB's.
 """
 from __future__ import annotations
 
@@ -263,6 +269,60 @@ async def refresh_ratings(db, api_key: str, today: date | None = None) -> tuple[
     return len(films), len(shows), len(due_seasons)
 
 
+BOX_OFFICE = "box_office_checked"
+BOX_OFFICE_RECENT = timedelta(days=365)
+BOX_OFFICE_RECENT_AGE = timedelta(days=7)
+BOX_OFFICE_AGE = timedelta(days=90)
+BOX_OFFICE_LOOKUPS_PER_DAY = 25
+
+
+def box_office_due(release: str | None, tmdb_data: dict | None, today: date) -> bool:
+    """Never checked, or weekly for a film out in the last year (still
+    earning), quarterly for the rest."""
+    try:
+        checked = date.fromisoformat((tmdb_data or {}).get(BOX_OFFICE) or "")
+    except ValueError:
+        return True
+    try:
+        recent = today - date.fromisoformat((release or "")[:10]) <= BOX_OFFICE_RECENT
+    except ValueError:
+        recent = False
+    return today - checked >= (BOX_OFFICE_RECENT_AGE if recent else BOX_OFFICE_AGE)
+
+
+async def refresh_box_office(db, mdb_key: str, today: date | None = None,
+                             lookups: int = BOX_OFFICE_LOOKUPS_PER_DAY) -> int:
+    """Store MDBList's budget and gross (mdb_budget, mdb_revenue) for films
+    due, never-checked first. Returns how many films were checked."""
+    from core import mdb_scores
+    from models.media import Media, MediaType
+
+    today = today or date.today()
+    films = (await db.execute(
+        select(Media).where(Media.media_type == MediaType.movie, Media.tmdb_id.is_not(None))
+    )).scalars().all()
+    films = [m for m in films if not (m.tmdb_data or {}).get("edition_of")
+             and box_office_due(m.release_date, m.tmdb_data, today)]
+    films.sort(key=lambda m: (m.tmdb_data or {}).get(BOX_OFFICE) or "")
+    size = mdb_scores.BOX_OFFICE_BATCH
+    checked = 0
+    for start in range(0, min(len(films), lookups * size), size):
+        batch = films[start:start + size]
+        found = await mdb_scores.box_office(sorted({m.tmdb_id for m in batch}), mdb_key)
+        if found is None:
+            break  # out of lookups for today: carry on tomorrow
+        for media in batch:
+            figures = found.get(media.tmdb_id) or {"budget": None, "revenue": None}
+            media.tmdb_data = {
+                **(media.tmdb_data or {}),
+                "mdb_budget": figures["budget"], "mdb_revenue": figures["revenue"],
+                BOX_OFFICE: today.isoformat(),
+            }
+        await db.commit()
+        checked += len(batch)
+    return checked
+
+
 async def metadata_gaps_loop(session_factory) -> None:
     from models.users import User
     from routers.media import check_tmdb_key, get_user_tmdb_key
@@ -284,6 +344,11 @@ async def metadata_gaps_loop(session_factory) -> None:
                     films, shows, seasons = await refresh_ratings(db, api_key)
                     print(f"metadata gaps: ratings checked for {films} films, {shows} shows, "
                           f"{seasons} seasons", flush=True)
+                from routers.canon import mdblist_key
+                mdb_key = await mdblist_key(db, 1)
+                if mdb_key:
+                    print(f"metadata gaps: box office checked for {await refresh_box_office(db, mdb_key)} films",
+                          flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"metadata gaps: check failed: {e}")
         await asyncio.sleep(EVERY)

@@ -149,3 +149,34 @@ async def film_scores(tmdb_id: int, api_key: str) -> dict | None:
     if changed:
         disk_cache.save("mdb_scores", tmdb_id, out)
     return out
+
+
+BOX_OFFICE_BATCH = 200
+
+
+async def box_office(tmdb_ids: list[int], api_key: str) -> dict[int, dict] | None:
+    """{tmdb id: {"budget": .., "revenue": ..}} for up to 200 films in one
+    lookup. MDBList's grosses are Box Office Mojo's (worldwide, US dollars),
+    kept more current than TMDB's hand-entered ones. A film MDBList doesn't
+    know is left out; 0 means unknown and comes back as None. None if
+    MDBList can't answer right now (out of lookups, or down)."""
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            r = await client.post(
+                "https://api.mdblist.com/tmdb/movie/", params={"apikey": api_key},
+                json={"ids": list(tmdb_ids)[:BOX_OFFICE_BATCH]},
+            )
+    except httpx.HTTPError:
+        return None
+    if r.status_code != 200:
+        return None
+    try:
+        items = r.json()
+    except ValueError:
+        return None
+    out = {}
+    for item in items if isinstance(items, list) else []:
+        tmdb_id = (item.get("ids") or {}).get("tmdb")
+        if isinstance(tmdb_id, int):
+            out[tmdb_id] = {"budget": item.get("budget") or None, "revenue": item.get("revenue") or None}
+    return out
