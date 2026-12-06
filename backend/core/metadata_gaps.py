@@ -9,7 +9,7 @@ Once a day this finds films with no credits and shows with no networks and
 fetches them. A title TMDB still can't fill is tried again after a week.
 An edition (tmdb_data["edition_of"]) borrows its film's credits instead.
 
-It also keeps the saved TMDB ratings (shown and sorted on in lists, history
+It also keeps the saved TMDB ratings and box office figures (shown and sorted on in lists, history
 and the watchlist) from going stale, and fills episodes' missing runtimes,
 which the hours stats need: a slice of films, shows and seasons each day,
 gaps first, so every film and show is re-checked about monthly and every
@@ -163,6 +163,7 @@ async def refresh_ratings(db, api_key: str, today: date | None = None) -> tuple[
     missing runtimes, a slice a day, missing ones first then the oldest.
     Returns (films, shows, seasons) checked."""
     from core import tmdb
+    from core.enrichment import box_office_fields
     from models.media import Media, MediaType
     from models.show import Show
 
@@ -184,9 +185,12 @@ async def refresh_ratings(db, api_key: str, today: date | None = None) -> tuple[
     films = (await db.execute(
         select(Media).where(Media.media_type == MediaType.movie, Media.tmdb_id.is_not(None))
     )).scalars().all()
+    # A film with no box office figures yet is due too (films added after
+    # the one-off backfill never got them), and goes first.
     films = [m for m in films if not (m.tmdb_data or {}).get("edition_of")
-             and rating_due(m.tmdb_rating, m.tmdb_data, FILM_RATING_AGE, today)]
-    films = sorted(films, key=lambda m: order(m.tmdb_rating, m.tmdb_data))[:FILMS_PER_DAY]
+             and ("revenue" not in (m.tmdb_data or {})
+                  or rating_due(m.tmdb_rating, m.tmdb_data, FILM_RATING_AGE, today))]
+    films = sorted(films, key=lambda m: ("revenue" in (m.tmdb_data or {}), *order(m.tmdb_rating, m.tmdb_data)))[:FILMS_PER_DAY]
     for media, data in zip(films, await asyncio.gather(*(fetch(tmdb.get_movie_light, m.tmdb_id) for m in films))):
         if data is None:
             continue
@@ -194,7 +198,8 @@ async def refresh_ratings(db, api_key: str, today: date | None = None) -> tuple[
             media.tmdb_rating = data["vote_average"]
         if not media.runtime and data.get("runtime"):
             media.runtime = data["runtime"]
-        media.tmdb_data = {**(media.tmdb_data or {}), RATED: stamp}
+        # Box office keeps growing while a film is in cinemas: refreshed with the rating.
+        media.tmdb_data = {**(media.tmdb_data or {}), **box_office_fields(data), RATED: stamp}
     await db.commit()
 
     shows = (await db.execute(select(Show).where(Show.tmdb_id.is_not(None)))).scalars().all()

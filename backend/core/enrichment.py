@@ -37,6 +37,12 @@ def movie_credits_fields(data: dict) -> dict:
     }
 
 
+def box_office_fields(data: dict) -> dict:
+    """Budget and worldwide gross in US dollars for the box office stats.
+    TMDB has 0 for unknown, stored as None."""
+    return {"budget": data.get("budget") or None, "revenue": data.get("revenue") or None}
+
+
 async def enrich_media(media: Media, api_key: str = None, series_tmdb_id: int = None) -> None:
     """Fetch TMDB metadata and update the media record in place."""
     if media.media_type == MediaType.movie and not media.tmdb_id:
@@ -69,6 +75,7 @@ async def enrich_media(media: Media, api_key: str = None, series_tmdb_id: int = 
                 "adult": data.get("adult", False),
                 "release_dates": _extract_release_dates(data.get("release_dates", {}).get("results", [])),
                 **movie_credits_fields(data),
+                **box_office_fields(data),
             }
             media.adult = data.get("adult", False)
 
