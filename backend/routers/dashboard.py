@@ -146,7 +146,13 @@ async def dashboard_stats(
         select(func.min(WatchEvent.watched_at)).where(WatchEvent.user_id == current_user.id)
     )).scalar_one_or_none()
 
+    # Films on the watchlist, shown beside the home page's Watchlist heading.
+    watchlist_count = await db.scalar(
+        select(func.count()).select_from(MovieWatchlist).where(MovieWatchlist.user_id == current_user.id)
+    )
+
     return {
+        "watchlist": watchlist_count or 0,
         "greeting": {
             "name": display_name or current_user.username,
             "since": first_play.year if first_play else None,

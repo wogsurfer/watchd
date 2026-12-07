@@ -42,7 +42,7 @@ let watchlist: WatchlistMovie[] = [];
 let last30 = null;
 let onThisDay: any[] = [];
 
-let dashboardStats = {
+let dashboardStats: any = {
   tv: {
     episodes: 0,
     shows: 0,
@@ -193,7 +193,12 @@ if (token) {
     <section id="watchlist" class="mb-16">
 
         <div class="flex items-center justify-between mb-8">
-            <h2 class="section-headline">Watchlist</h2>
+            <h2 class="section-headline">
+              Watchlist
+              {dashboardStats.watchlist > 0 && (
+                <span class="ml-2 text-zinc-500 font-normal">{dashboardStats.watchlist.toLocaleString("en-GB")}</span>
+              )}
+            </h2>
 
             <a
                 href="/watchlist"
