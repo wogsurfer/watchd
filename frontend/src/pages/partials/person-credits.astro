@@ -7,6 +7,8 @@ export const partial = true;
 const token = Astro.cookies.get("token")?.value;
 const personId = parseInt(Astro.url.searchParams.get("person_id") || "0");
 const page = parseInt(Astro.url.searchParams.get("page") || "1");
+const category = Astro.url.searchParams.get("category") || "all";
+const owned = Astro.url.searchParams.get("owned") === "1";
 
 if (!token || !personId) {
   return new Response(null, { status: 400 });
@@ -14,7 +16,7 @@ if (!token || !personId) {
 
 let person: Awaited<ReturnType<typeof api.media.getPerson>>;
 try {
-  person = await api.media.getPerson(personId, page, token);
+  person = await api.media.getPerson(personId, page, token, category, owned);
 } catch {
   return new Response(null, { status: 500 });
 }

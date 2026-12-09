@@ -245,6 +245,9 @@ export interface PersonDetail {
   watched_all_credits: number;
   credit_counts: Record<string, number>;
   watched_credit_counts: Record<string, number>;
+  /** Titles in each tab you own on disc (physical collection). */
+  owned_credit_counts?: Record<string, number>;
+  owned_only?: boolean;
   selected_category: string;
   imdb_highest: {
     rating: number;
@@ -1304,11 +1307,12 @@ export const api = {
       personId: number,
       page: number = 1,
       token?: string,
-      category: string = "acting"
+      category: string = "acting",
+      owned: boolean = false
     ) =>
       get<PersonDetail>(
         `/media/person/${personId}`,
-        { page, category },
+        owned ? { page, category, owned: true } : { page, category },
         token
       ),
 

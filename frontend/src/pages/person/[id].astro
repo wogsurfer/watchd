@@ -12,7 +12,9 @@ const { token } = Astro.locals;
 const selectedCategory = ["all", "acting", "directing", "writing", "producing", "other"].includes(Astro.url.searchParams.get("category") || "")
   ? Astro.url.searchParams.get("category")!
   : "all";
-const person = await api.media.getPerson(Number(id), 1, token, selectedCategory);
+const ownedOnly = Astro.url.searchParams.get("owned") === "1";
+const person = await api.media.getPerson(Number(id), 1, token, selectedCategory, ownedOnly);
+const ownedQuery = ownedOnly ? "&owned=1" : "";
 
 const credits = person.credits || [];
 const totalPages = Math.ceil(person.total_credits / person.page_size);
@@ -167,7 +169,7 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
           <nav aria-label="Credit categories" class="flex flex-wrap gap-x-5 gap-y-2 mt-4">
             {Object.entries(categoryLabels).map(([key, label]) => (
               <a
-                href={`/person/${id}?category=${key}#filmography`}
+                href={`/person/${id}?category=${key}${ownedQuery}#filmography`}
                 aria-current={selectedCategory === key ? "page" : undefined}
                 class={`text-sm font-bold pb-1 border-b-2 transition-colors ${selectedCategory === key ? "text-red-500 border-red-600" : "text-zinc-400 border-transparent hover:text-white"}`}
               >
@@ -179,6 +181,7 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
           {(() => {
             const categoryTotal = person.credit_counts[selectedCategory] ?? 0;
             const categoryWatched = person.watched_credit_counts?.[selectedCategory] ?? 0;
+            const categoryOwned = person.owned_credit_counts?.[selectedCategory] ?? 0;
             const categoryPercentage = categoryTotal > 0
               ? ((categoryWatched / categoryTotal) * 100).toFixed(1)
               : "0.0";
@@ -191,6 +194,18 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
                   <span class="text-zinc-600"> · </span>
                   <span>{categoryPercentage}%</span>
                 </p>
+
+                {(categoryOwned > 0 || ownedOnly) && (
+                  <a
+                    href={ownedOnly ? `/person/${id}?category=${selectedCategory}#filmography` : `/person/${id}?category=${selectedCategory}&owned=1#filmography`}
+                    title={ownedOnly ? "Show all their credits" : "Show only the ones you own on disc"}
+                    aria-pressed={ownedOnly ? "true" : "false"}
+                    class:list={["transition-colors", ownedOnly ? "text-red-500 hover:text-red-400" : "hover:text-white"]}
+                  >
+                    <span class:list={["font-bold", ownedOnly ? "text-red-500" : "text-zinc-100"]}>{categoryOwned}</span>
+                    in your collection{ownedOnly && <span class="text-zinc-500"> · show all</span>}
+                  </a>
+                )}
 
                 {person.imdb_highest && person.imdb_lowest && (
                   <p>
@@ -351,7 +366,8 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
   totalCredits: person.total_credits,
   pageSize: person.page_size,
   selectedCategory,
-  creditCounts: person.credit_counts
+  creditCounts: person.credit_counts,
+  ownedOnly
 }}>
   let activeCategory = selectedCategory;
   let currentPage = 1;
@@ -438,7 +454,8 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
         '&page=' +
         page +
         '&category=' +
-        encodeURIComponent(category)
+        encodeURIComponent(category) +
+        (ownedOnly ? '&owned=1' : '')
       );
 
       if (!res.ok) return;
@@ -453,7 +470,7 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
       grid.innerHTML = wrapper.innerHTML;
 
       activeCategory = category;
-      activeTotalCredits = creditCounts[category] ?? 0;
+      activeTotalCredits = Number(wrapper.getAttribute('data-total-credits')) || (creditCounts[category] ?? 0);
       currentPage = page;
 
       updateCategoryUI(category);
@@ -462,7 +479,7 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
       history.replaceState(
         null,
         '',
-        `/person/${personId}?category=${encodeURIComponent(category)}#filmography`
+        `/person/${personId}?category=${encodeURIComponent(category)}${ownedOnly ? '&owned=1' : ''}#filmography`
       );
 
       grid.scrollIntoView({

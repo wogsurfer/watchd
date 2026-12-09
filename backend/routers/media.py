@@ -18,6 +18,7 @@ from sqlalchemy.orm import joinedload
 
 from db import get_db, AsyncSessionLocal
 from models.media import Media
+from models.physical import PhysicalItem
 from models.collection import Collection, CollectionFile
 from models.connections import MediaServerConnection
 from models.events import WatchEvent
@@ -1675,6 +1676,7 @@ async def get_person_details(
     person_id: int,
     page: int = Query(1, ge=1),
     category_filter: str = Query("all", alias="category"),
+    owned_only: bool = Query(False, alias="owned"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1807,8 +1809,36 @@ async def get_person_details(
                 ) in watched_media
             )
 
+        # How many you own on disc: films and series in your physical
+        # collection (owned, not wishlist; a box set counts by the titles in it).
+        owned_q = await db.execute(
+            select(PhysicalItem.tmdb_id, PhysicalItem.is_tv)
+            .where(
+                PhysicalItem.user_id == current_user.id,
+                PhysicalItem.status == "owned",
+                PhysicalItem.is_set.is_(False),
+                PhysicalItem.tmdb_id.isnot(None),
+            )
+            .distinct()
+        )
+        owned_media = {
+            (tmdb_id, MediaType.series.value if is_tv else MediaType.movie.value)
+            for tmdb_id, is_tv in owned_q.all()
+        }
+
+        def is_owned(credit) -> bool:
+            kind = MediaType.movie.value if credit["type"] == "movie" else MediaType.series.value
+            return (credit["tmdb_id"], kind) in owned_media
+
+        owned_credit_counts = {
+            group: sum(1 for credit in entries if is_owned(credit))
+            for group, entries in categories.items()
+        }
+
         selected_category = category_filter if category_filter in categories else "all"
         selected_credits = categories[selected_category]
+        if owned_only:
+            selected_credits = [credit for credit in selected_credits if is_owned(credit)]
 
         rated_credits = [
             credit
@@ -1878,6 +1908,8 @@ async def get_person_details(
             "all_credits": total_all_credits,
             "credit_counts": credit_counts,
             "watched_credit_counts": watched_credit_counts,
+            "owned_credit_counts": owned_credit_counts,
+            "owned_only": owned_only,
             "imdb_highest": {
                 "rating": imdb_highest["imdb_rating"],
                 "title": imdb_highest["title"],
