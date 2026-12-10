@@ -1,7 +1,7 @@
 import unittest
-from datetime import date
+from datetime import date, datetime
 
-from core.episode_refresh import needs_refresh
+from core.episode_refresh import needs_refresh, stale_air_time
 
 TODAY = date(2026, 10, 27)
 
@@ -30,3 +30,25 @@ class NeedsRefreshTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaleAirTimeTests(unittest.TestCase):
+    SAVED = datetime(2026, 12, 11, 2, 0)
+
+    def test_delayed_episode_is_stale(self):
+        self.assertTrue(stale_air_time(self.SAVED, "2026-12-10", "2027-01-15"))
+
+    def test_moved_earlier_is_stale(self):
+        self.assertTrue(stale_air_time(self.SAVED, "2026-12-10", "2026-12-03"))
+
+    def test_unchanged_date_keeps_a_streaming_time_days_earlier(self):
+        # Dexter: Paramount+ Friday 08:00 UTC, TMDB lists Sunday.
+        self.assertFalse(stale_air_time(datetime(2026, 12, 4, 8, 0), "2026-12-06", "2026-12-06"))
+
+    def test_one_day_shift_is_not_stale(self):
+        self.assertFalse(stale_air_time(self.SAVED, "2026-12-10", "2026-12-11"))
+
+    def test_missing_values(self):
+        self.assertFalse(stale_air_time(None, "2026-12-10", "2027-01-15"))
+        self.assertFalse(stale_air_time(self.SAVED, None, "2027-01-15"))
+        self.assertFalse(stale_air_time(self.SAVED, "2026-12-10", None))

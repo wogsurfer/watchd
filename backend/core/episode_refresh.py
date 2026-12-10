@@ -10,7 +10,7 @@ after airing. Titles that really are "Episode 1" are left alone after that.
 """
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select
 
@@ -34,6 +34,25 @@ def needs_refresh(title: str | None, release_date: str | None, updated: date, to
         return False
     placeholder = aired <= today and PLACEHOLDER.match((title or "").strip())
     return bool(placeholder) or abs(aired - today) <= _WINDOW
+
+
+def stale_air_time(first_aired_at: datetime | None, old_date: str | None, new_date: str | None) -> bool:
+    """Whether TMDB has moved an episode (a delayed season), so its saved
+    exact air time is out of date. Next Up trusts the exact time over the
+    date, so a stale one would show a delayed episode as aired.
+
+    Only a move counts: the exact time often differs from TMDB's date on
+    purpose (Dexter streams on Paramount+ on Friday, TMDB lists Sunday's TV
+    airing; UTC vs US dates are a day apart), so the two are never compared
+    with each other. A cleared time is looked up again from TVMaze."""
+    if first_aired_at is None or not old_date or not new_date:
+        return False
+    try:
+        old_day = date.fromisoformat(old_date[:10])
+        new_day = date.fromisoformat(new_date[:10])
+    except ValueError:
+        return False
+    return abs((new_day - old_day).days) > 1
 
 
 async def refresh_recent_episodes(db, api_key: str, today: date | None = None) -> int:
@@ -82,6 +101,9 @@ async def refresh_recent_episodes(db, api_key: str, today: date | None = None) -
             media.overview = ep.get("overview") or media.overview
             if ep.get("still_path"):
                 media.poster_path = tmdb.poster_url(ep["still_path"], size="w500")
+            if stale_air_time(media.first_aired_at, media.release_date, ep.get("air_date")):
+                # Next Up falls back to TVMaze's schedule and the new date.
+                media.first_aired_at = None
             media.release_date = ep.get("air_date") or media.release_date
             media.runtime = ep.get("runtime") or media.runtime
             media.tmdb_rating = ep.get("vote_average") or media.tmdb_rating
