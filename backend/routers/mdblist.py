@@ -278,6 +278,23 @@ def _merge_show_entries(shows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return result
 
 
+def movie_ids(media: Media) -> dict[str, Any] | None:
+    """How MDBList knows a film. An edition (an extended cut with its own
+    TMDB entry, tmdb_data["edition_of"]) is unknown to MDBList, so it counts
+    as its theatrical film; a film TMDB doesn't have goes by its IMDb id."""
+    data = media.tmdb_data or {}
+    base = data.get("edition_of")
+    if base:
+        try:
+            return {"tmdb": int(base)}
+        except (TypeError, ValueError):
+            pass
+    if media.tmdb_id:
+        return {"tmdb": media.tmdb_id}
+    imdb = data.get("imdb_id")
+    return {"imdb": imdb} if imdb else None
+
+
 def _payload_item(
     media: Media,
     *,
@@ -313,7 +330,12 @@ def _payload_item(
             },
         )
 
-    if not media.tmdb_id:
+    film_ids = movie_ids(media) if media.media_type == MediaType.movie else None
+    # An edition's own rating stays in Watchd: on MDBList it would replace
+    # the theatrical film's rating.
+    if rating is not None and (media.tmdb_data or {}).get("edition_of"):
+        return None
+    if not media.tmdb_id and not film_ids:
         return None
 
     if season_number is not None:
@@ -331,7 +353,7 @@ def _payload_item(
             },
         )
 
-    item: dict[str, Any] = {"ids": {"tmdb": media.tmdb_id}}
+    item: dict[str, Any] = {"ids": film_ids or {"tmdb": media.tmdb_id}}
 
     if media.media_type == MediaType.movie:
         kind = "movies"
@@ -394,6 +416,21 @@ async def _import_watched(
         )
     )
     existing = {row[0] for row in existing_result.all()}
+    # A watched edition (extended cut) is pushed to MDBList as its theatrical
+    # film, so that film coming back is not a new play.
+    edition_bases = {
+        str(base)
+        for base in (await db.execute(
+            select(Media.tmdb_data["edition_of"].astext)
+            .join(WatchEvent, WatchEvent.media_id == Media.id)
+            .where(
+                WatchEvent.user_id == user_id,
+                WatchEvent.completed.is_(True),
+                Media.tmdb_data["edition_of"].astext.isnot(None),
+            )
+        )).scalars().all()
+        if base
+    }
     changed: set[int] = set()
 
     for kind in ("movies", "shows", "episodes"):
@@ -404,7 +441,9 @@ async def _import_watched(
                     if not media:
                         stats["skipped"] += 1
                         continue
-                    if media.id in existing:
+                    if media.id in existing or (
+                        media.media_type == MediaType.movie and str(media.tmdb_id) in edition_bases
+                    ):
                         stats["skipped"] += 1
                         continue
                     watched_at = entry.get("watched_at") or entry.get("last_watched_at")

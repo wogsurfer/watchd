@@ -1842,18 +1842,33 @@ async def _restamp_mdblist(db: AsyncSession, user_id: int, media_id: int, delete
     if not (settings and settings.mdblist_push_watched and settings.mdblist_api_key):
         return
     media = (await db.execute(select(Media).where(Media.id == media_id))).scalar_one_or_none()
-    if not media or media.media_type != MediaType.movie or not media.tmdb_id:
+    if not media or media.media_type != MediaType.movie:
         return
+    from routers.mdblist import movie_ids
+    ids = movie_ids(media)
+    if not ids:
+        return
+    provider, provider_id = next(iter(ids.items()))
+    # Editions and their theatrical film are one title on MDBList: keep the
+    # plays of every Watchd film that maps to it.
+    same = (await db.execute(
+        select(Media).where(Media.media_type == MediaType.movie, or_(
+            Media.id == media_id,
+            Media.tmdb_id == (provider_id if provider == "tmdb" else -1),
+            Media.tmdb_data["edition_of"].astext == str(provider_id),
+        ))
+    )).scalars().all()
+    same_ids = [m.id for m in same if movie_ids(m) == ids]
     kept = (await db.execute(
         select(WatchEvent.watched_at).where(
-            WatchEvent.user_id == user_id, WatchEvent.media_id == media_id, WatchEvent.completed.is_(True),
+            WatchEvent.user_id == user_id, WatchEvent.media_id.in_(same_ids), WatchEvent.completed.is_(True),
         )
     )).scalars().all()
     kept_minutes = {w.replace(second=0, microsecond=0) for w in kept if w is not None}
 
     from core import mdblist as mdblist_client
     try:
-        plays = await mdblist_client.get_plays(settings.mdblist_api_key, "movie", "tmdb", media.tmdb_id)
+        plays = await mdblist_client.get_plays(settings.mdblist_api_key, "movie", provider, provider_id)
         stray = []
         for play in plays:
             try:
