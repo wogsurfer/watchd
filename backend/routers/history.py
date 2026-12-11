@@ -1849,6 +1849,8 @@ async def _restamp_mdblist(db: AsyncSession, user_id: int, media_id: int, delete
     if not ids:
         return
     provider, provider_id = next(iter(ids.items()))
+    if provider != "tmdb":
+        return  # MDBList's play history only looks films up by TMDB id
     # Editions and their theatrical film are one title on MDBList: keep the
     # plays of every Watchd film that maps to it.
     same = (await db.execute(
