@@ -402,7 +402,7 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
   }
 
   function updateCategoryUI(category) {
-    document.querySelectorAll<HTMLAnchorElement>(
+    document.querySelectorAll(
       'nav[aria-label="Credit categories"] a'
     ).forEach((link) => {
       const href = new URL(link.href, window.location.origin);
