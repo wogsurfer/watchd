@@ -78,10 +78,10 @@ class SeasonRatingFanoutTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("routers.sync._resolve_tmdb_season_ids", AsyncMock(return_value={(1, 1): 3572})),
-            patch("routers.sync.plex.resolve_season_rating_key", AsyncMock(return_value="103")) as resolve_plex,
-            patch("routers.sync.plex.set_rating", AsyncMock(return_value=True)) as set_plex,
-            patch("routers.sync.trakt_client.set_ratings_batch", AsyncMock()) as set_trakt,
+            patch("routers.sync.fan_out._resolve_tmdb_season_ids", AsyncMock(return_value={(1, 1): 3572})),
+            patch("core.plex.resolve_season_rating_key", AsyncMock(return_value="103")) as resolve_plex,
+            patch("core.plex.set_rating", AsyncMock(return_value=True)) as set_plex,
+            patch("core.trakt.set_ratings_batch", AsyncMock()) as set_trakt,
             patch("core.mdblist.push_ratings", AsyncMock(return_value={})) as push_mdblist,
         ):
             await _fan_out_changes_to_other_connections(
@@ -148,10 +148,10 @@ class SeasonRatingFanoutTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("routers.sync._resolve_tmdb_season_ids", AsyncMock(return_value={(1, 1): 3572})),
-            patch("routers.sync.plex.resolve_season_rating_key", AsyncMock(return_value="103")),
-            patch("routers.sync.plex.set_rating", AsyncMock(return_value=True)) as set_plex,
-            patch("routers.sync.trakt_client.remove_ratings_batch", AsyncMock()) as remove_trakt,
+            patch("routers.sync.fan_out._resolve_tmdb_season_ids", AsyncMock(return_value={(1, 1): 3572})),
+            patch("core.plex.resolve_season_rating_key", AsyncMock(return_value="103")),
+            patch("core.plex.set_rating", AsyncMock(return_value=True)) as set_plex,
+            patch("core.trakt.remove_ratings_batch", AsyncMock()) as remove_trakt,
             patch("core.mdblist.remove_ratings", AsyncMock(return_value={})) as remove_mdblist,
         ):
             await _fan_out_changes_to_other_connections(
@@ -213,12 +213,12 @@ class SeasonRatingFanoutTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "routers.sync._resolve_tmdb_season_ids",
+                "routers.sync.fan_out._resolve_tmdb_season_ids",
                 AsyncMock(return_value={(1, 1): 3572, (1, 2): 3573}),
             ),
-            patch("routers.sync.plex.resolve_season_rating_key", AsyncMock(return_value="103")),
-            patch("routers.sync.plex.set_rating", AsyncMock(return_value=True)),
-            patch("routers.sync.trakt_client.set_ratings_batch", AsyncMock()),
+            patch("core.plex.resolve_season_rating_key", AsyncMock(return_value="103")),
+            patch("core.plex.set_rating", AsyncMock(return_value=True)),
+            patch("core.trakt.set_ratings_batch", AsyncMock()),
             patch("core.mdblist.push_ratings", AsyncMock(return_value={})) as push_mdblist,
         ):
             await _fan_out_changes_to_other_connections(
@@ -261,12 +261,12 @@ class SeasonRatingFanoutTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "routers.sync._resolve_tmdb_season_ids",
+                "routers.sync.fan_out._resolve_tmdb_season_ids",
                 AsyncMock(return_value={(1, 1): 3572, (1, 2): 3573}),
             ),
-            patch("routers.sync.plex.resolve_season_rating_key", AsyncMock(return_value="103")),
-            patch("routers.sync.plex.set_rating", AsyncMock(return_value=True)),
-            patch("routers.sync.trakt_client.remove_ratings_batch", AsyncMock()),
+            patch("core.plex.resolve_season_rating_key", AsyncMock(return_value="103")),
+            patch("core.plex.set_rating", AsyncMock(return_value=True)),
+            patch("core.trakt.remove_ratings_batch", AsyncMock()),
             patch("core.mdblist.remove_ratings", AsyncMock(return_value={})) as remove_mdblist,
         ):
             await _fan_out_changes_to_other_connections(

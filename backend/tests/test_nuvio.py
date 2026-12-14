@@ -17,14 +17,12 @@ from models.playback_progress import PlaybackProgress
 from models.show import Show
 from routers.sync import (
     _fan_out_changes_to_other_connections,
-    _apply_nuvio_watch_history,
     _ensure_nuvio_imdb_ids,
-    _normalize_nuvio_item,
-    _nuvio_library_item,
-    _nuvio_progress_item,
     _nuvio_watched_item,
     _run_full_push,
 )
+from routers.sync.nuvio_pull import _apply_nuvio_watch_history, _normalize_nuvio_item
+from routers.sync.nuvio_push import _nuvio_library_item, _nuvio_progress_item
 
 
 _REAL_ASYNC_CLIENT = httpx.AsyncClient
@@ -323,7 +321,7 @@ class NuvioClientTests(unittest.IsolatedAsyncioTestCase):
                 }[(media_type, tmdb_id)]
             }
 
-        with patch("routers.sync.tmdb.get_external_ids", side_effect=external_ids) as get_external_ids:
+        with patch("core.tmdb.get_external_ids", side_effect=external_ids) as get_external_ids:
             await _ensure_nuvio_imdb_ids(
                 [movie, episode],
                 {show.id: show},
@@ -488,11 +486,11 @@ class NuvioCollectionFanoutTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "routers.sync._get_effective_tmdb_key",
+                "routers.sync.fan_out._get_effective_tmdb_key",
                 AsyncMock(return_value="tmdb-token"),
             ),
             patch(
-                "routers.sync._push_nuvio_library_delta",
+                "routers.sync.fan_out._push_nuvio_library_delta",
                 AsyncMock(return_value=True),
             ) as push_delta,
         ):
@@ -841,11 +839,11 @@ class NuvioFullPushTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "routers.sync.async_sessionmaker",
+                "routers.sync.push.async_sessionmaker",
                 lambda *args, **kwargs: (lambda: _SessionCM(db)),
             ),
             patch(
-                "routers.sync._build_nuvio_library_items",
+                "routers.sync.push._build_nuvio_library_items",
                 AsyncMock(return_value=[
                     {"content_id": "tmdb:1", "content_type": "movie", "name": "Local movie"},
                 ]),
