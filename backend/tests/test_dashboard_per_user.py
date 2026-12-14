@@ -41,6 +41,9 @@ class _RecordingDB:
         self.queries.append((str(compiled), compiled.params))
         return _Result(self._answers.pop(0) if self._answers else None)
 
+    async def scalar(self, stmt):
+        return (await self.execute(stmt)).scalar_one_or_none()
+
 
 class Last30Tests(IsolatedAsyncioTestCase):
     async def test_counts_only_the_signed_in_accounts_plays(self):
@@ -53,12 +56,19 @@ class Last30Tests(IsolatedAsyncioTestCase):
 
 
 class GreetingTests(IsolatedAsyncioTestCase):
-    async def _greeting(self, display_name, first_play):
+    async def _stats(self, display_name, first_play, watchlist=None):
         # stats() runs: tv totals, film totals, owned discs, TV discs,
-        # display name, first play.
-        db = _RecordingDB([(0, 0, 0, 0), (0, 0, 0), None, None, display_name, first_play])
+        # display name, first play, watchlist count.
+        db = _RecordingDB([(0, 0, 0, 0), (0, 0, 0), None, None, display_name, first_play, watchlist])
         user = SimpleNamespace(id=2, username="brother81")
-        return (await dashboard.dashboard_stats(db=db, current_user=user))["greeting"]
+        return await dashboard.dashboard_stats(db=db, current_user=user)
+
+    async def _greeting(self, display_name, first_play):
+        return (await self._stats(display_name, first_play))["greeting"]
+
+    async def test_watchlist_count_defaults_to_zero(self):
+        self.assertEqual((await self._stats(None, None))["watchlist"], 0)
+        self.assertEqual((await self._stats(None, None, 12))["watchlist"], 12)
 
     async def test_uses_the_display_name_and_first_play_year(self):
         self.assertEqual(await self._greeting("Mark", datetime(2004, 5, 1)), {"name": "Mark", "since": 2004})
