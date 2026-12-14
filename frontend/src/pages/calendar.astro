@@ -361,7 +361,7 @@ const kinds = Object.keys(KIND_LABELS).filter((k) => kindCounts[k]);
     if (open) drawMonth();
   }
 
-  jumpBtn?.addEventListener("click", (e) => { e.stopPropagation(); setOpen(panel!.hidden); });
+  jumpBtn?.addEventListener("click", (e) => { e.stopPropagation(); setOpen(panel!.hidden === true); });
   panel?.addEventListener("click", (e) => {
     e.stopPropagation();
     const t = e.target as HTMLElement;

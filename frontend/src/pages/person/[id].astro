@@ -18,7 +18,7 @@ const ownedQuery = ownedOnly ? "&owned=1" : "";
 
 const credits = person.credits || [];
 const totalPages = Math.ceil(person.total_credits / person.page_size);
-const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", writing: "Writing", producing: "Producing", other: "Other" };
+const categoryLabels: Record<string, string> = { all: "All", acting: "Acting", directing: "Directing", writing: "Writing", producing: "Producing", other: "Other" };
 ---
 
 <Base title={person.name}>
@@ -320,12 +320,12 @@ const categoryLabels = { all: "All", acting: "Acting", directing: "Directing", w
 
   if (zoomBtn && modal) {
     function openModal() {
-      modal.classList.remove('hidden');
+      modal?.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
     }
 
     function closeModal() {
-      modal.classList.add('hidden');
+      modal?.classList.add('hidden');
       document.body.style.overflow = '';
     }
 

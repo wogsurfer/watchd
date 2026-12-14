@@ -51,7 +51,7 @@ export async function fetchExplorePage(
     return tmdbPages
       .flatMap((p) => p.results)
       .slice(offset)
-      .filter((item) => !seen.has(item.tmdb_id) && seen.add(item.tmdb_id))
+      .filter((item) => item.tmdb_id != null && !seen.has(item.tmdb_id) && !!seen.add(item.tmdb_id))
       .slice(0, EXPLORE_PER_PAGE);
   };
   let results = pick();

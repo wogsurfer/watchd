@@ -86,7 +86,20 @@ export interface CastMember {
   name: string;
   character: string;
   profile_path: string | null;
+  /** TV credits: how many episodes they appear in. */
+  episode_count?: number | null;
 }
+
+/** One recorded play, as the media, show and episode pages list them. */
+export interface WatchHistoryEntry {
+  id?: number;
+  watched_at: string | null;
+  watch_source: string | null;
+  edition?: string | null;
+}
+
+/** A production country: TMDB sends objects, older cached rows plain names. */
+export type ProductionCountry = { iso_3166_1?: string; name: string } | string;
 
 export interface CrewCredit {
   tmdb_id: number;
@@ -143,6 +156,7 @@ export interface EpisodeItem {
   air_date: string | null;
   poster_path: string | null;
   tmdb_rating: number;
+  imdb_rating?: number | null;
   runtime: number | null;
   in_library: boolean;
   watched: boolean;
@@ -157,6 +171,8 @@ export interface ShowSummary {
   backdrop_path: string | null;
   seasons_meta: SeasonMeta[];
   networks: Network[];
+  genres?: string[];
+  age_rating?: string | null;
 }
 
 export interface Season {
@@ -181,6 +197,8 @@ export interface Season {
   show_collection_pct: number;
   show_request_enabled: boolean;
   show_is_monitored: boolean;
+  /** The disc of yours holding this season, when you own it. */
+  season_disc_id?: number | null;
 }
 
 export interface EpisodeDetail {
@@ -194,8 +212,11 @@ export interface EpisodeDetail {
   season_number: number;
   runtime: number | null;
   tmdb_rating: number | null;
+  imdb_rating?: number | null;
+  imdb_id?: string | null;
   tmdb_id: number;
   id: number | null;
+  watch_history?: WatchHistoryEntry[];
   in_library: boolean;
   watched: boolean;
   in_lists: number[];
@@ -335,10 +356,12 @@ export interface UserProfile {
   email: string;
   username: string;
   display_name: string;
-  role: string;
+  role?: string;
   is_admin: boolean;
   api_key: string;
   totp_enabled: boolean;
+  email_confirmed?: boolean;
+  has_password?: boolean;
   created_at: string;
 }
 
@@ -353,6 +376,9 @@ export interface AdminUser {
 
 export interface GlobalSettings {
   tmdb_api_key: string | null;
+  tvdb_api_key?: string | null;
+  image_cache_enabled?: boolean;
+  image_cache_limit_gb?: number | null;
   radarr_url: string | null;
   radarr_token: string | null;
   radarr_root_folder: string | null;
@@ -457,6 +483,10 @@ export interface UserSettings {
 
   // Trakt
   trakt_connected: boolean;
+  trakt_client_id?: string | null;
+  trakt_client_secret?: string | null;
+  mdblist_scrobble?: boolean;
+  sonarr_season_folder?: boolean;
   trakt_sync_watched: boolean;
   trakt_sync_ratings: boolean;
   trakt_sync_lists: boolean;
@@ -512,6 +542,8 @@ export interface MediaServerConnection {
   auto_sync_interval: number | null;
   auto_push_interval: number | null;
   created_at: string;
+  watchlist_all_users?: boolean;
+  watchlist_monitored_users?: string[] | null;
 }
 
 export interface MediaServerConnectionCreate {
@@ -617,13 +649,14 @@ export interface MediaItem {
   // Card action state
   watched?: boolean;
   watch_source?: string | null;
-  watch_history?: {
-    id: number;
-    watched_at: string | null;
-    watch_source: string | null;
-  }[];
+  watch_history?: WatchHistoryEntry[];
   in_lists?: number[];
   in_watchlist?: boolean;
+  imdb_rating?: number | null;
+  production_countries?: ProductionCountry[];
+  budget?: number | null;
+  revenue?: number | null;
+  request_status?: string | null;
   collection_pct?: number;
   watch_pct?: number;
   is_monitored?: boolean;
@@ -829,11 +862,17 @@ export interface Show {
   poster_path: string | null;
   backdrop_path: string | null;
   tmdb_rating: number;
+  imdb_rating?: number | null;
   genres: string[];
   in_library: boolean;
   watched: boolean;
   in_lists: number[];
   collection_pct: number;
+  watch_pct?: number;
+  has_upcoming_episodes?: boolean;
+  request_status?: string | null;
+  watch_sources?: string[];
+  production_countries?: ProductionCountry[];
   is_monitored?: boolean;
   request_enabled?: boolean;
   seasons: Record<string, MediaItem[]>;
@@ -844,7 +883,8 @@ export interface Show {
   crew?: CrewCredit[];
   created_by?: { tmdb_id: number; name: string; profile_path?: string | null }[];
   networks: Network[];
-  production_companies?: ProductionCompany[];  recommendations: MediaItem[];
+  production_companies?: ProductionCompany[];
+  recommendations: MediaItem[];
   tagline: string | null;
   status: string | null;
   original_language?: string | null;
@@ -993,6 +1033,15 @@ export interface Comment {
   is_spoiler: boolean;
   created_at: string;
   updated_at?: string | null;
+}
+
+/** The home page's last-30-days chart, from /dashboard/last30. */
+export interface Last30Summary {
+  days: Record<string, { episodes: number; movies: number; total: number; shows: number }>;
+  episodes: number;
+  movies: number;
+  runtime: number;
+  genres: { name: string; episodes: number; movies: number; shows: number; total: number }[];
 }
 
 export interface WatchlistMovie {
@@ -1180,7 +1229,7 @@ export const api = {
     login: (body: FormData) =>
       post<LoginResponse>("/auth/login", body),
     register: (body: unknown) =>
-      post<{ id: number; email: string; username: string }>("/auth/register", body),
+      post<{ id: number; email: string; username: string; email_confirmed?: boolean }>("/auth/register", body),
     registrationStatus: () =>
       get<{ enabled: boolean; smtp_configured: boolean }>("/auth/registration-status"),
     hasUsers: () =>
@@ -1468,13 +1517,13 @@ export const api = {
       get("/dashboard/hero", undefined, token),
 
     watchlist: (token?: string) =>
-      get("/dashboard/watchlist", undefined, token),
+      get<WatchlistMovie[]>("/dashboard/watchlist", undefined, token),
 
     last30: (token: string) =>
-      get("/dashboard/last30", undefined, token),
+      get<Last30Summary>("/dashboard/last30", undefined, token),
 
     onThisDay: (token: string) =>
-      get("/dashboard/on-this-day", undefined, token),
+      get<{ days: any[] }>("/dashboard/on-this-day", undefined, token),
   },
 
   watchlist: {

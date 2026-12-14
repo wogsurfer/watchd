@@ -56,7 +56,7 @@ const seasonAllWatched = airedCount > 0 && watchedCount === airedCount;
       {(season.backdrop_path || show?.backdrop_path) && (
         <div class="absolute -top-8 left-1/2 -translate-x-1/2 w-screen h-[500px] overflow-hidden">
           <div class="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/80 to-transparent z-10"></div>
-          <img src={season.backdrop_path || show.backdrop_path} alt="" class="w-full h-full object-cover opacity-30 blur-[1px]" />
+          <img src={season.backdrop_path || show?.backdrop_path} alt="" class="w-full h-full object-cover opacity-30 blur-[1px]" />
         </div>
       )}
 
@@ -364,8 +364,8 @@ const seasonAllWatched = airedCount > 0 && watchedCount === airedCount;
   <div id="poster-modal" class="fixed inset-0 z-[999] flex items-center justify-center hidden" role="dialog" aria-modal="true">
     <div id="poster-modal-backdrop" class="absolute inset-0 bg-black/90 backdrop-blur-sm cursor-pointer"></div>
     <img
-      src={season.poster_path || show?.poster_path}
-      alt={season.name}
+      src={season?.poster_path || show?.poster_path}
+      alt={season?.name}
       class="relative max-h-[90vh] max-w-[85vw] md:max-w-[50vw] object-contain rounded-2xl shadow-2xl ring-1 ring-white/10"
     />
     <button
@@ -386,8 +386,8 @@ const seasonAllWatched = airedCount > 0 && watchedCount === airedCount;
   const backdrop = document.getElementById('poster-modal-backdrop');
   const closeBtn = document.getElementById('poster-modal-close');
   if (zoomBtn && modal) {
-    function openModal() { modal.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
-    function closeModal() { modal.classList.add('hidden'); document.body.style.overflow = ''; }
+    function openModal() { modal?.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+    function closeModal() { modal?.classList.add('hidden'); document.body.style.overflow = ''; }
     zoomBtn.addEventListener('click', openModal);
     backdrop?.addEventListener('click', closeModal);
     closeBtn?.addEventListener('click', closeModal);

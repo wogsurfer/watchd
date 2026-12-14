@@ -39,7 +39,7 @@ if (Astro.request.method === "POST") {
       loginData.append("password", password);
       const result = await api.auth.login(loginData);
 
-      Astro.cookies.set("token", result.access_token, {
+      Astro.cookies.set("token", result.access_token!, {
         path: "/",
         httpOnly: true,
         secure: import.meta.env.PROD,

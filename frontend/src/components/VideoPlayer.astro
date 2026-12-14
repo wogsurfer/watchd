@@ -2,7 +2,7 @@
 import { api } from "../lib/api";
 
 interface Props {
-  tmdbId: number;
+  tmdbId: number | null;
   mediaType: string; // "movie" | "episode"
   inLibrary: boolean;
   title: string;
@@ -410,7 +410,7 @@ const useHls = settings.use_hls_player === true;
       destroyHls();
       video.pause();
       video.src = '';
-      dialog.close();
+      dialog?.close();
     }
 
     playBtn?.addEventListener('click', async () => {

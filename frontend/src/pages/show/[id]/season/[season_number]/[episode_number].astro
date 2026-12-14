@@ -136,7 +136,7 @@ const thumbnail = episode?.still_path || show?.poster_path || null;
                 </div>
 
                 {/* The show's genres under its name, as films and shows have them under the tagline. */}
-                {episode.show.genres?.length > 0 && (
+                {!!episode.show.genres?.length && (
                   <div class="flex flex-wrap gap-2 mt-3">
                     {episode.show.genres.map((genre) => (
                       <span class="px-2.5 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-[10px] font-black uppercase tracking-wider text-center">
@@ -315,7 +315,7 @@ const thumbnail = episode?.still_path || show?.poster_path || null;
                   mediaType="episode"
                   inLibrary={episode.in_library ?? false}
                   title={`${show?.title} — ${episode.title}`}
-                  token={token}
+                  token={token!}
                   secondary
                 />
               </div>
@@ -338,7 +338,7 @@ const thumbnail = episode?.still_path || show?.poster_path || null;
         </div>
 
         <!-- Cast -->
-        {episode.cast?.length > 0 && (
+        {!!episode.cast?.length && (
           <div id="cast-panel">
             <div class="flex gap-6 overflow-x-auto pb-4">
               {episode.cast.map((person) => (
@@ -367,7 +367,7 @@ const thumbnail = episode?.still_path || show?.poster_path || null;
         )}
 
         <!-- Guest Stars -->
-        {episode.guest_stars?.length > 0 && (
+        {!!episode.guest_stars?.length && (
           <div id="guest-stars-panel" class="hidden">
             <h2 class="hidden">Guest Stars</h2>
             <div class="flex gap-6 overflow-x-auto pb-4">
@@ -430,8 +430,8 @@ const thumbnail = episode?.still_path || show?.poster_path || null;
   const backdrop = document.getElementById('poster-modal-backdrop');
   const closeBtn = document.getElementById('poster-modal-close');
   if (zoomBtn && modal) {
-    function openModal() { modal.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
-    function closeModal() { modal.classList.add('hidden'); document.body.style.overflow = ''; }
+    function openModal() { modal?.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+    function closeModal() { modal?.classList.add('hidden'); document.body.style.overflow = ''; }
     zoomBtn.addEventListener('click', openModal);
     backdrop?.addEventListener('click', closeModal);
     closeBtn?.addEventListener('click', closeModal);

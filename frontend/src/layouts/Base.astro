@@ -644,7 +644,7 @@ const bottomNavItem = (active: boolean) =>
     }
 
     // ── Confirm dialog ─────────────────────────────────────────────────────────
-    (window as Window & { showConfirm: typeof showConfirm }).showConfirm = showConfirm;
+    (window as unknown as { showConfirm: typeof showConfirm }).showConfirm = showConfirm;
     function showConfirm(title: string, body: string): Promise<boolean> {
       return new Promise(resolve => {
         const dialog = document.getElementById('confirm-dialog')!;
@@ -1670,13 +1670,13 @@ const bottomNavItem = (active: boolean) =>
               [data-card][data-media-type="series"][data-show-tmdb-id="${tmdbId}"][data-season]:not([data-season=""])
             `);
             allSeasonCards.forEach(c => {
-              const sBtn = c.querySelector('[data-action="watched"]');
+              const sBtn = c.querySelector<HTMLElement>('[data-action="watched"]');
               if (sBtn) updateWatchedButtonUI(sBtn, nowWatched);
             });
             // Also update any episode cards for this show
             const allEpCards = document.querySelectorAll(`[data-card][data-media-type="episode"][data-show-tmdb-id="${tmdbId}"]`);
             allEpCards.forEach(c => {
-              const eBtn = c.querySelector('[data-action="watched"]');
+              const eBtn = c.querySelector<HTMLElement>('[data-action="watched"]');
               if (eBtn) updateWatchedButtonUI(eBtn, nowWatched);
             });
           }
@@ -1686,7 +1686,7 @@ const bottomNavItem = (active: boolean) =>
             const seasonAttribute = episodeOrder === 'tvdb' ? 'data-display-season' : 'data-season';
             const allEpCards = document.querySelectorAll(`[data-card][data-media-type="episode"][data-show-tmdb-id="${seriesId}"][${seasonAttribute}="${season}"]`);
             allEpCards.forEach(c => {
-              const eBtn = c.querySelector('[data-action="watched"]');
+              const eBtn = c.querySelector<HTMLElement>('[data-action="watched"]');
               if (eBtn) updateWatchedButtonUI(eBtn, nowWatched);
             });
           }

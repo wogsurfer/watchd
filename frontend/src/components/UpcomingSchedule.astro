@@ -3,34 +3,37 @@ import EpisodeBadge from "./EpisodeBadge.astro";
 
 const { episodes } = Astro.props;
 
-const upcomingEpisodes = Array.isArray(episodes) ? episodes : [];
+// Calendar episodes as /calendar/upcoming returns them.
+type UpcomingEpisode = Record<string, any>;
 
-const byDate = new Map();
+const upcomingEpisodes: UpcomingEpisode[] = Array.isArray(episodes) ? episodes : [];
+
+const byDate = new Map<string, UpcomingEpisode[]>();
 
 for (const ep of upcomingEpisodes) {
   if (!byDate.has(ep.air_date)) {
     byDate.set(ep.air_date, []);
   }
 
-  byDate.get(ep.air_date).push(ep);
+  byDate.get(ep.air_date)!.push(ep);
 }
 
-const code = (season, episode) =>
+const code = (season: number | null, episode: number | null) =>
   `${String(season ?? 0).padStart(2, "0")}x${String(episode ?? 0).padStart(2, "0")}`;
 
 // Same show, same time, same network on the same day = one block
-const mergeDrops = (list) => {
-  const merged = new Map();
+const mergeDrops = (list: UpcomingEpisode[]) => {
+  const merged = new Map<string, UpcomingEpisode[]>();
 
   for (const ep of list) {
     const key = `${ep.show_title}|${ep.air_time}|${ep.network}`;
     if (!merged.has(key)) merged.set(key, []);
-    merged.get(key).push(ep);
+    merged.get(key)!.push(ep);
   }
 
-  return [...merged.values()].map((eps) => {
+  return [...merged.values()].map((eps): UpcomingEpisode => {
     eps.sort(
-      (a, b) =>
+      (a: UpcomingEpisode, b: UpcomingEpisode) =>
         (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0)
     );
 
@@ -40,7 +43,7 @@ const mergeDrops = (list) => {
 
 const days = [...byDate.entries()]
   .slice(0, 7)
-  .map(([date, list]) => [date, mergeDrops(list)]);
+  .map(([date, list]) => [date, mergeDrops(list)] as const);
 ---
 
 <section class="mb-16">
@@ -112,7 +115,7 @@ const days = [...byDate.entries()]
               {show.show_title}
             </div>
 
-            {show.eps.map((ep, i) => (
+            {show.eps.map((ep: UpcomingEpisode, i: number) => (
               <div class={i < show.eps.length - 1 ? "mb-3" : ""}>
                 {ep.badge && <EpisodeBadge label={ep.badge} class="mb-1" />}
                 <div class="leading-tight">

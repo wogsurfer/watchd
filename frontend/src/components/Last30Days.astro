@@ -1,13 +1,15 @@
 ---
 import SectionHeading from "./SectionHeading.astro";
 
+import type { Last30Summary } from "../lib/api";
+
 interface Props {
-    data: any;
+    data: Last30Summary | null;
 }
 
 const { data } = Astro.props;
 
-const days = Object.entries(data?.days ?? {}).sort(
+const days = Object.entries(data?.days ?? {} as Last30Summary["days"]).sort(
     ([a], [b]) => new Date(a).getTime() - new Date(b).getTime()
 );
 
@@ -172,35 +174,34 @@ const totalHours = ((data?.runtime ?? 0) / 60).toFixed(1);
 document.addEventListener("DOMContentLoaded", () => {
 
     const tooltip = document.getElementById("last30-tooltip");
+    if (!tooltip) return;
 
-    document.querySelectorAll(".bar").forEach(bar => {
+    document.querySelectorAll<HTMLElement>(".bar").forEach(bar => {
 
         bar.addEventListener("mouseenter", e => {
 
             tooltip.classList.remove("hidden");
 
-            const d = new Date(bar.dataset.date);
-
             const formattedDate = new Intl.DateTimeFormat("en-US", {
                 weekday: "long",
                 month: "long",
                 day: "numeric",
-            }).format(new Date(bar.dataset.date));
+            }).format(new Date(bar.dataset.date ?? ""));
 
-tooltip.querySelector(".tooltip-date").textContent = formattedDate;
+            tooltip.querySelector(".tooltip-date")!.textContent = formattedDate;
 
-            tooltip.querySelector(".tooltip-episodes").textContent =
-                bar.dataset.episodes;
+            tooltip.querySelector(".tooltip-episodes")!.textContent =
+                bar.dataset.episodes ?? "";
 
-            tooltip.querySelector(".tooltip-movies").textContent =
-                bar.dataset.movies;
+            tooltip.querySelector(".tooltip-movies")!.textContent =
+                bar.dataset.movies ?? "";
 
-            tooltip.querySelector(".tooltip-shows").textContent =
-                bar.dataset.shows;
+            tooltip.querySelector(".tooltip-shows")!.textContent =
+                bar.dataset.shows ?? "";
 
         });
 
-        bar.addEventListener("mousemove", e => {
+        bar.addEventListener("mousemove", (e: MouseEvent) => {
 
             const tooltipWidth = 190;
 

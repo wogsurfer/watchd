@@ -22,7 +22,7 @@ function formatDuration(minutes: number) {
 
   <div class="poster-wall">
 
-    {posters.map((poster) => (
+    {posters.map((poster: string) => (
       <img
         src={tmdbImageUrl(poster, "w342")}
         alt=""

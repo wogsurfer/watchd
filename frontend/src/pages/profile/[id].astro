@@ -98,7 +98,6 @@ function starFill(rating: number, star: number): "full" | "half" | "empty" {
   <div class="max-w-5xl mx-auto py-8 space-y-8">
 
     {error ? (
-      <!-- Error state -->
       <div class="max-w-md mx-auto mt-20 text-center">
         <div class="bg-zinc-900/50 border border-zinc-800 p-10 rounded-3xl">
           <div class="w-20 h-20 bg-zinc-800 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -114,7 +113,7 @@ function starFill(rating: number, star: number): "full" | "half" | "empty" {
 
     ) : profile && (
       <>
-        <!-- ── Header ──────────────────────────────────────── -->
+        {/* ── Header ──────────────────────────────────────── */}
         <div class="relative overflow-hidden border border-zinc-800 rounded-3xl p-8 md:p-10">
           {headerBg ? (
             <>
@@ -132,7 +131,7 @@ function starFill(rating: number, star: number): "full" | "half" | "empty" {
           )}
 
           <div class="relative flex flex-col sm:flex-row items-center sm:items-end gap-6 md:gap-8" style="z-index:2">
-            <!-- Avatar -->
+            {/* Avatar */}
             <div class="w-24 h-24 md:w-32 md:h-32 rounded-2xl overflow-hidden bg-gradient-to-br from-blue-600/20 to-purple-600/20 border border-white/10 shrink-0 select-none flex items-center justify-center">
               {profile.avatar_url ? (
                 <img
@@ -195,7 +194,7 @@ function starFill(rating: number, star: number): "full" | "half" | "empty" {
           </div>
         </div>
 
-        <!-- ── Stats row ───────────────────────────────────── -->
+        {/* ── Stats row ───────────────────────────────────── */}
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div class="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-5 text-center">
             <p class="text-3xl font-black text-zinc-100 tracking-tight">{profile.movies_watched}</p>
@@ -221,13 +220,13 @@ function starFill(rating: number, star: number): "full" | "half" | "empty" {
           </a>
         </div>
 
-        <!-- ── Main content + sidebar ─────────────────────── -->
+        {/* ── Main content + sidebar ─────────────────────── */}
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
-          <!-- Left column (2/3) -->
+          {/* Left column (2/3) */}
           <div class="lg:col-span-2 space-y-8">
 
-            <!-- Recently Watched Movies -->
+            {/* Recently Watched Movies */}
             {profile.recently_watched_movies.length > 0 && (
               <section>
                 <h2 class="section-headline mb-4">
@@ -255,7 +254,7 @@ Recently Watched Movies
               </section>
             )}
 
-            <!-- Recently Watched Shows -->
+            {/* Recently Watched Shows */}
             {profile.recently_watched_shows.length > 0 && (
               <section>
                 <h2 class="section-headline mb-4">
@@ -290,7 +289,7 @@ Recently Watched Shows
               </section>
             )}
 
-            <!-- Top Rated Movies -->
+            {/* Top Rated Movies */}
             {profile.top_rated_movies.length > 0 && (
               <section>
                 <h2 class="section-headline mb-4">
@@ -321,7 +320,7 @@ Top Rated Movies
               </section>
             )}
 
-            <!-- Top Rated Shows -->
+            {/* Top Rated Shows */}
             {profile.top_rated_shows.length > 0 && (
               <section>
                 <h2 class="section-headline mb-4">
@@ -352,7 +351,7 @@ Top Rated Shows
               </section>
             )}
 
-            <!-- Recent Comments -->
+            {/* Recent Comments */}
             {profile.recent_comments.length > 0 && (
               <section>
                 <h2 class="section-headline mb-4">
@@ -387,7 +386,7 @@ Recent Comments
               </section>
             )}
 
-            <!-- Lists -->
+            {/* Lists */}
             {profile.lists.length > 0 && (
               <section>
                 <h2 class="section-headline mb-4">
@@ -408,7 +407,7 @@ Lists
               </section>
             )}
 
-            <!-- Empty state for main content -->
+            {/* Empty state for main content */}
             {profile.recently_watched_movies.length === 0 && profile.recently_watched_shows.length === 0 && profile.top_rated_movies.length === 0 && profile.top_rated_shows.length === 0 && profile.recent_comments.length === 0 && profile.lists.length === 0 && (
               <div class="bg-zinc-900/40 border border-zinc-800/60 rounded-2xl p-10 text-center">
                 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="text-zinc-700 mx-auto mb-4"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
@@ -418,10 +417,10 @@ Lists
 
           </div>
 
-          <!-- Sidebar (1/3) -->
+          {/* Sidebar (1/3) */}
           <div class="space-y-6">
 
-            <!-- Bio -->
+            {/* Bio */}
             <div class="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-6">
               <h3 class="group-label mb-4">
                 About
@@ -433,7 +432,7 @@ Lists
               )}
             </div>
 
-            <!-- Favorite Genres -->
+            {/* Favorite Genres */}
             {(profile.movie_genres.length > 0 || profile.show_genres.length > 0) && (
               <div class="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-6">
                 <h3 class="group-label mb-4">
@@ -468,7 +467,7 @@ Lists
               </div>
             )}
 
-            <!-- Following -->
+            {/* Following */}
             {(profile.following_count > 0 || profile.follower_count > 0) && (
               <>
                 {profile.following.length > 0 && (

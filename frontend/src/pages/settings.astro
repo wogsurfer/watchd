@@ -1800,16 +1800,18 @@ if (me.totp_enabled) {
       </div>
     </div>
   </div>
-</section>
+</Base>
 
 <script>
 
-  function esc(s) {
+  function esc(s: unknown) {
     if (s == null) return '';
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function showMessage(text, type = 'success', opts: { scroll?: boolean } = {}) {
+  let messageTimeout: ReturnType<typeof setTimeout> | undefined;
+
+  function showMessage(text: string, type = 'success', opts: { scroll?: boolean } = {}) {
     const msg = document.getElementById('js-message');
     if (!msg) return;
     msg.textContent = text;
@@ -1827,8 +1829,8 @@ if (me.totp_enabled) {
     }
 
     // Always hide after 4 seconds
-    if (window._messageTimeout) clearTimeout(window._messageTimeout);
-    window._messageTimeout = setTimeout(() => msg.classList.add('hidden'), 4000);
+    if (messageTimeout) clearTimeout(messageTimeout);
+    messageTimeout = setTimeout(() => msg.classList.add('hidden'), 4000);
   }
 
   // ── Shared sync-job cancellation ──────────────────────────────────────────
@@ -2398,7 +2400,7 @@ if (me.totp_enabled) {
     });
   }
 
-  function setConnStatus(id, state) {
+  function setConnStatus(id: string, state: string) {
     const el = document.getElementById(id);
     if (!el) return;
     el.classList.remove('hidden');
@@ -2414,7 +2416,7 @@ if (me.totp_enabled) {
     }
   }
 
-  function populateSelect(selectId, options, currentValue) {
+  function populateSelect(selectId: string, options: any[], currentValue: string | null | undefined) {
     const sel = document.getElementById(selectId);
     if (!sel) return;
     sel.innerHTML = '<option value="">-- Select --</option>' + options.map(o => {
@@ -2428,9 +2430,9 @@ if (me.totp_enabled) {
   async function checkConnections() {
     const traktConnected = !!document.getElementById('trakt-disconnect-btn');
     const simklConnected = !!document.getElementById('simkl-disconnect-btn');
-    const mdblistConfigured = !!document.getElementById('mdblist_api_key')?.value;
-    const radarrConfigured = !!document.getElementById('radarr_url')?.value;
-    const sonarrConfigured = !!document.getElementById('sonarr_url')?.value;
+    const mdblistConfigured = !!(document.getElementById('mdblist_api_key') as HTMLInputElement | null)?.value;
+    const radarrConfigured = !!(document.getElementById('radarr_url') as HTMLInputElement | null)?.value;
+    const sonarrConfigured = !!(document.getElementById('sonarr_url') as HTMLInputElement | null)?.value;
     const mediaServerIds = Array.from(document.querySelectorAll<HTMLElement>('[data-connection-id]'))
       .map(el => el.getAttribute('data-connection-id'))
       .filter(Boolean) as string[];
@@ -2451,30 +2453,30 @@ if (me.totp_enabled) {
       if (data.radarr?.configured) {
         setConnStatus('radarr-conn-status', data.radarr.connected ? 'connected' : 'disconnected');
         if (data.radarr.connected) {
-          const currentFolder = document.getElementById('radarr_root_folder')?.value;
-          const currentProfile = document.getElementById('radarr_quality_profile')?.value;
-          populateSelect('radarr_root_folder', (data.radarr.root_folders ?? []).map(f => ({
+          const currentFolder = (document.getElementById('radarr_root_folder') as HTMLSelectElement | null)?.value;
+          const currentProfile = (document.getElementById('radarr_quality_profile') as HTMLSelectElement | null)?.value;
+          populateSelect('radarr_root_folder', (data.radarr.root_folders ?? []).map((f: any) => ({
             value: f.path,
             label: `${f.path} (${(f.freeSpace / 1024 ** 3).toFixed(1)} GB free)`
           })), currentFolder);
           populateSelect('radarr_quality_profile', data.radarr.quality_profiles ?? [], currentProfile);
           const tagContainer = document.getElementById('radarr_tags_list');
-          const selectedTags = Array.from(tagContainer?.querySelectorAll('input[name="radarr_tags"]') ?? []).map(i => parseInt(i.value));
+          const selectedTags = Array.from(tagContainer?.querySelectorAll<HTMLInputElement>('input[name="radarr_tags"]') ?? []).map(i => parseInt(i.value));
           renderTags('radarr_tags_list', data.radarr.tags, selectedTags, 'radarr');
         }
       }
       if (data.sonarr?.configured) {
         setConnStatus('sonarr-conn-status', data.sonarr.connected ? 'connected' : 'disconnected');
         if (data.sonarr.connected) {
-          const currentFolder = document.getElementById('sonarr_root_folder')?.value;
-          const currentProfile = document.getElementById('sonarr_quality_profile')?.value;
-          populateSelect('sonarr_root_folder', (data.sonarr.root_folders ?? []).map(f => ({
+          const currentFolder = (document.getElementById('sonarr_root_folder') as HTMLSelectElement | null)?.value;
+          const currentProfile = (document.getElementById('sonarr_quality_profile') as HTMLSelectElement | null)?.value;
+          populateSelect('sonarr_root_folder', (data.sonarr.root_folders ?? []).map((f: any) => ({
             value: f.path,
             label: `${f.path} (${(f.freeSpace / 1024 ** 3).toFixed(1)} GB free)`
           })), currentFolder);
           populateSelect('sonarr_quality_profile', data.sonarr.quality_profiles ?? [], currentProfile);
           const tagContainer = document.getElementById('sonarr_tags_list');
-          const selectedTags = Array.from(tagContainer?.querySelectorAll('input[name="sonarr_tags"]') ?? []).map(i => parseInt(i.value));
+          const selectedTags = Array.from(tagContainer?.querySelectorAll<HTMLInputElement>('input[name="sonarr_tags"]') ?? []).map(i => parseInt(i.value));
           renderTags('sonarr_tags_list', data.sonarr.tags, selectedTags, 'sonarr');
         }
       }
@@ -2562,7 +2564,7 @@ if (me.totp_enabled) {
     }
   }
 
-  function renderTags(containerId, tags, selectedIds, prefix) {
+  function renderTags(containerId: string, tags: any[], selectedIds: number[], prefix: string) {
     const container = document.getElementById(containerId);
     if (!container) return;
     
@@ -2583,7 +2585,7 @@ if (me.totp_enabled) {
 
     // Add click listeners to update styling
     container.querySelectorAll('label').forEach(label => {
-      const cb = label.querySelector('input');
+      const cb = label.querySelector('input')!;
       cb.addEventListener('change', () => {
         if (cb.checked) {
           label.classList.add('ring-1', 'ring-blue-500', 'border-blue-500/50', 'bg-blue-500/10');
@@ -2617,13 +2619,13 @@ if (me.totp_enabled) {
     const btns = document.querySelectorAll('.js-action-btn');
     btns.forEach(btn => {
       // Clean up previous listeners if any (important for Astro View Transitions)
-      const newBtn = btn.cloneNode(true);
+      const newBtn = btn.cloneNode(true) as HTMLButtonElement;
       if (btn.parentNode) {
         btn.parentNode.replaceChild(newBtn, btn);
       }
       
       newBtn.addEventListener('click', async () => {
-        const action = newBtn.getAttribute('data-action');
+        const action = newBtn.getAttribute('data-action') ?? '';
         newBtn.disabled = true;
         const originalHTML = newBtn.innerHTML;
         newBtn.textContent = '...';
@@ -2640,7 +2642,7 @@ if (me.totp_enabled) {
             const val = (document.getElementById('tvdb_api_key') as HTMLInputElement).value;
             url = `/api/proxy/auth/test-tvdb?key=${encodeURIComponent(val)}`;
           } else if (action === 'test_connection') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             const connType = newBtn.getAttribute('data-conn-type');
             const card = document.querySelector(`[data-connection-id="${connId}"]`);
             const u = (card?.querySelector('.conn-url-input') as HTMLInputElement)?.value || '';
@@ -2685,7 +2687,7 @@ if (me.totp_enabled) {
             }
             return;
           } else if (action === 'save_connection') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             const card = document.querySelector(`[data-connection-id="${connId}"]`);
             const body: Record<string, any> = {
               url: (card?.querySelector('.conn-url-input') as HTMLInputElement)?.value || undefined,
@@ -2738,7 +2740,7 @@ if (me.totp_enabled) {
             showMessage('Connection saved!');
             return;
           } else if (action === 'save_scrobble_connection') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             const card = document.querySelector(`[data-scrobble-conn-id="${connId}"]`);
             const body: Record<string, boolean> = {};
             card?.querySelectorAll('.scrobble-pref-checkbox').forEach(el => {
@@ -2758,7 +2760,7 @@ if (me.totp_enabled) {
             showMessage('Saved.');
             return;
           } else if (action === 'delete_scrobble_connection') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             const connName = newBtn.getAttribute('data-conn-name');
             if (!confirm(`Delete scrobble connection "${connName}"? This cannot be undone.`)) return;
             const delRes = await fetch(`/api/proxy/auth/scrobble-connections/${connId}`, {
@@ -2772,7 +2774,7 @@ if (me.totp_enabled) {
             showMessage('Scrobble connection deleted.');
             return;
           } else if (action === 'delete_connection') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             const connName = newBtn.getAttribute('data-conn-name');
             if (!confirm(`Delete connection "${connName}"? This cannot be undone.`)) return;
             const delRes = await fetch(`/api/proxy/auth/connections/${connId}`, {
@@ -2786,10 +2788,10 @@ if (me.totp_enabled) {
             showMessage('Connection deleted.');
             return;
           } else if (action === 'scan_libraries') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             url = `/api/proxy/sync/connection/${connId}/scan`;
           } else if (action === 'sync_connection') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             const connName = newBtn.getAttribute('data-conn-name') || 'this server';
             const card = document.querySelector(`[data-connection-id="${connId}"]`);
             const pullPrefLabels: Record<string, string> = {
@@ -2819,7 +2821,7 @@ if (me.totp_enabled) {
             url = `/api/proxy/sync/connection/${connId}`;
             syncConnId = connId;
           } else if (action === 'push_upstream') {
-            const connId = newBtn.getAttribute('data-conn-id');
+            const connId = newBtn.getAttribute('data-conn-id') ?? '';
             const connName = newBtn.getAttribute('data-conn-name') || 'this server';
             const card = document.querySelector(`[data-connection-id="${connId}"]`);
             const pushPrefLabels: Record<string, string> = {
@@ -2846,8 +2848,8 @@ if (me.totp_enabled) {
             url = `/api/proxy/sync/connection/${connId}/push`;
             syncConnId = connId;
           } else if (action === 'test_radarr') {
-            const u = document.getElementById('radarr_url').value;
-            const t = document.getElementById('radarr_token').value;
+            const u = (document.getElementById('radarr_url') as HTMLInputElement).value;
+            const t = (document.getElementById('radarr_token') as HTMLInputElement).value;
             setConnStatus('radarr-conn-status', 'checking');
             // First test connection
             const testRes = await fetch(`/api/proxy/auth/test-radarr?url=${encodeURIComponent(u)}&token=${encodeURIComponent(t)}`, {
@@ -2863,30 +2865,30 @@ if (me.totp_enabled) {
             const profData = await profRes.json();
             
             // Populate selects
-            const rootSelect = document.getElementById('radarr_root_folder');
-            const qualSelect = document.getElementById('radarr_quality_profile');
+            const rootSelect = document.getElementById('radarr_root_folder') as HTMLSelectElement | null;
+            const qualSelect = document.getElementById('radarr_quality_profile') as HTMLSelectElement | null;
             if (rootSelect) {
               const current = rootSelect.value;
               rootSelect.innerHTML = '<option value="">-- Select Folder --</option>' + 
-                profData.root_folders.map(f => `<option value="${esc(f.path)}" ${f.path === current ? 'selected' : ''}>${esc(f.path)} (${(f.freeSpace / 1024**3).toFixed(1)}GB free)</option>`).join('');
+                profData.root_folders.map((f: any) => `<option value="${esc(f.path)}" ${f.path === current ? 'selected' : ''}>${esc(f.path)} (${(f.freeSpace / 1024**3).toFixed(1)}GB free)</option>`).join('');
             }
             if (qualSelect) {
               const current = qualSelect.value;
               qualSelect.innerHTML = '<option value="">-- Select Profile --</option>' + 
-                profData.quality_profiles.map(p => `<option value="${esc(String(p.id))}" ${String(p.id) === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+                profData.quality_profiles.map((p: any) => `<option value="${esc(String(p.id))}" ${String(p.id) === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
             }
             
             // Populate tags
             const tagContainer = document.getElementById('radarr_tags_list');
-            const selectedTags = Array.from(tagContainer.querySelectorAll('input[name="radarr_tags"]')).map(i => parseInt(i.value));
+            const selectedTags = Array.from(tagContainer?.querySelectorAll<HTMLInputElement>('input[name="radarr_tags"]') ?? []).map(i => parseInt(i.value));
             renderTags('radarr_tags_list', profData.tags, selectedTags, 'radarr');
 
             setConnStatus('radarr-conn-status', 'connected');
             showMessage('Radarr connection successful and profiles fetched!');
             return;
           } else if (action === 'test_sonarr') {
-            const u = document.getElementById('sonarr_url').value;
-            const t = document.getElementById('sonarr_token').value;
+            const u = (document.getElementById('sonarr_url') as HTMLInputElement).value;
+            const t = (document.getElementById('sonarr_token') as HTMLInputElement).value;
             setConnStatus('sonarr-conn-status', 'checking');
             // First test connection
             const testRes = await fetch(`/api/proxy/auth/test-sonarr?url=${encodeURIComponent(u)}&token=${encodeURIComponent(t)}`, {
@@ -2902,22 +2904,22 @@ if (me.totp_enabled) {
             const profData = await profRes.json();
             
             // Populate selects
-            const rootSelect = document.getElementById('sonarr_root_folder');
-            const qualSelect = document.getElementById('sonarr_quality_profile');
+            const rootSelect = document.getElementById('sonarr_root_folder') as HTMLSelectElement | null;
+            const qualSelect = document.getElementById('sonarr_quality_profile') as HTMLSelectElement | null;
             if (rootSelect) {
               const current = rootSelect.value;
               rootSelect.innerHTML = '<option value="">-- Select Folder --</option>' + 
-                profData.root_folders.map(f => `<option value="${esc(f.path)}" ${f.path === current ? 'selected' : ''}>${esc(f.path)} (${(f.freeSpace / 1024**3).toFixed(1)}GB free)</option>`).join('');
+                profData.root_folders.map((f: any) => `<option value="${esc(f.path)}" ${f.path === current ? 'selected' : ''}>${esc(f.path)} (${(f.freeSpace / 1024**3).toFixed(1)}GB free)</option>`).join('');
             }
             if (qualSelect) {
               const current = qualSelect.value;
               qualSelect.innerHTML = '<option value="">-- Select Profile --</option>' + 
-                profData.quality_profiles.map(p => `<option value="${esc(String(p.id))}" ${String(p.id) === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+                profData.quality_profiles.map((p: any) => `<option value="${esc(String(p.id))}" ${String(p.id) === current ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
             }
 
             // Populate tags
             const tagContainer = document.getElementById('sonarr_tags_list');
-            const selectedTags = Array.from(tagContainer.querySelectorAll('input[name="sonarr_tags"]')).map(i => parseInt(i.value));
+            const selectedTags = Array.from(tagContainer?.querySelectorAll<HTMLInputElement>('input[name="sonarr_tags"]') ?? []).map(i => parseInt(i.value));
             renderTags('sonarr_tags_list', profData.tags, selectedTags, 'sonarr');
 
             setConnStatus('sonarr-conn-status', 'connected');
@@ -3077,7 +3079,7 @@ if (me.totp_enabled) {
             if (syncConnId) renderConnProgress(syncConnId, null);
             throw new Error(data.detail || 'Action failed');
           }
-        } catch (e) {
+        } catch (e: any) {
           showMessage(e.message, 'error');
         } finally {
           newBtn.disabled = false;
@@ -3088,8 +3090,8 @@ if (me.totp_enabled) {
 
     // Trakt Device Auth
     function setupTraktAuth() {
-      const connectBtn = document.getElementById('trakt-connect-btn');
-      const disconnectBtn = document.getElementById('trakt-disconnect-btn');
+      const connectBtn = document.getElementById('trakt-connect-btn') as HTMLButtonElement | null;
+      const disconnectBtn = document.getElementById('trakt-disconnect-btn') as HTMLButtonElement | null;
 
       if (connectBtn) {
         connectBtn.onclick = async () => {
@@ -3159,11 +3161,11 @@ if (me.totp_enabled) {
                   connectBtn.textContent = 'Connect Trakt';
                   return;
                 }
-              } catch (e) {}
+              } catch (e: any) {}
               setTimeout(poll, interval);
             };
             setTimeout(poll, interval);
-          } catch (e) {
+          } catch (e: any) {
             showMessage(e.message, 'error');
             connectBtn.disabled = false;
             connectBtn.textContent = 'Connect Trakt';
@@ -3181,7 +3183,7 @@ if (me.totp_enabled) {
               method: 'DELETE',
             });
             window.location.reload();
-          } catch (e) {
+          } catch (e: any) {
             showMessage('Failed to disconnect Trakt', 'error');
             disconnectBtn.disabled = false;
             disconnectBtn.textContent = 'Disconnect';
@@ -3193,8 +3195,8 @@ if (me.totp_enabled) {
 
     // Simkl PIN Auth
     function setupSimklAuth() {
-      const connectBtn = document.getElementById('simkl-connect-btn');
-      const disconnectBtn = document.getElementById('simkl-disconnect-btn');
+      const connectBtn = document.getElementById('simkl-connect-btn') as HTMLButtonElement | null;
+      const disconnectBtn = document.getElementById('simkl-disconnect-btn') as HTMLButtonElement | null;
 
       if (connectBtn) {
         connectBtn.onclick = async () => {
@@ -3261,11 +3263,11 @@ if (me.totp_enabled) {
                   connectBtn.textContent = 'Connect Simkl';
                   return;
                 }
-              } catch (e) {}
+              } catch (e: any) {}
               setTimeout(poll, interval);
             };
             setTimeout(poll, interval);
-          } catch (e) {
+          } catch (e: any) {
             showMessage(e.message, 'error');
             connectBtn.disabled = false;
             connectBtn.textContent = 'Connect Simkl';
@@ -3283,7 +3285,7 @@ if (me.totp_enabled) {
               method: 'DELETE',
             });
             window.location.reload();
-          } catch (e) {
+          } catch (e: any) {
             showMessage('Failed to disconnect Simkl', 'error');
             disconnectBtn.disabled = false;
             disconnectBtn.textContent = 'Disconnect';
@@ -3295,7 +3297,7 @@ if (me.totp_enabled) {
 
     // MDBList disconnect
     function setupMdblistAuth() {
-      const disconnectBtn = document.getElementById('mdblist-disconnect-btn');
+      const disconnectBtn = document.getElementById('mdblist-disconnect-btn') as HTMLButtonElement | null;
       if (disconnectBtn) {
         disconnectBtn.onclick = async () => {
           if (!confirm('Disconnect MDBList? This will remove your MDBList API key from Scrob.')) return;
@@ -3306,7 +3308,7 @@ if (me.totp_enabled) {
               method: 'DELETE',
             });
             window.location.reload();
-          } catch (e) {
+          } catch (e: any) {
             showMessage('Failed to disconnect MDBList', 'error');
             disconnectBtn.disabled = false;
             disconnectBtn.textContent = 'Disconnect';
@@ -3320,8 +3322,8 @@ if (me.totp_enabled) {
     const deleteBtn = document.getElementById('delete-account-btn');
     const modal = document.getElementById('delete-modal');
     const cancelBtn = document.getElementById('cancel-delete');
-    const confirmBtn = document.getElementById('confirm-delete');
-    const clearHistoryBtn = document.getElementById('clear-history-btn');
+    const confirmBtn = document.getElementById('confirm-delete') as HTMLButtonElement | null;
+    const clearHistoryBtn = document.getElementById('clear-history-btn') as HTMLButtonElement | null;
 
     if (clearHistoryBtn) {
       clearHistoryBtn.onclick = async () => {
@@ -3340,7 +3342,7 @@ if (me.totp_enabled) {
             const data = await res.json();
             throw new Error(data.detail || 'Failed to clear history');
           }
-        } catch (e) {
+        } catch (e: any) {
           showMessage(e.message, 'error');
         } finally {
           clearHistoryBtn.disabled = false;
@@ -3423,7 +3425,7 @@ if (me.totp_enabled) {
             const data = await res.json();
             throw new Error(data.detail || 'Failed to delete account');
           }
-        } catch (e) {
+        } catch (e: any) {
           showMessage(e.message, 'error');
           modal.classList.add('hidden');
           modal.classList.remove('flex');
@@ -3461,7 +3463,7 @@ if (me.totp_enabled) {
   function setupAccentSwatches() {
     const saved = localStorage.getItem('accentTheme') || 'blue';
 
-    function applyAccent(id) {
+    function applyAccent(id: string) {
       if (id === 'blue') {
         document.documentElement.removeAttribute('data-accent');
       } else {
@@ -3481,11 +3483,11 @@ if (me.totp_enabled) {
     applyAccent(saved);
 
     document.querySelectorAll('.accent-swatch').forEach(btn => {
-      btn.addEventListener('click', () => applyAccent(btn.getAttribute('data-accent-id')));
+      btn.addEventListener('click', () => applyAccent(btn.getAttribute('data-accent-id') ?? ''));
     });
   }
 
-  function renderLibraryCheckboxes(containerId, libraries, idKey) {
+  function renderLibraryCheckboxes(containerId: string, libraries: any[], idKey: string) {
     const container = document.getElementById(containerId);
     if (!container) return;
     
@@ -3652,7 +3654,7 @@ if (me.totp_enabled) {
     };
 
     // Test new connection button
-    const testNewBtn = document.getElementById('test-new-connection-btn');
+    const testNewBtn = document.getElementById('test-new-connection-btn') as HTMLButtonElement | null;
     if (testNewBtn) {
       testNewBtn.addEventListener('click', async () => {
         const type = typeSelect?.value ?? 'jellyfin';
@@ -3690,7 +3692,7 @@ if (me.totp_enabled) {
     }
 
     // Create connection button
-    const createBtn = document.getElementById('create-connection-btn');
+    const createBtn = document.getElementById('create-connection-btn') as HTMLButtonElement | null;
     if (createBtn) {
       createBtn.addEventListener('click', async () => {
         const name = (document.getElementById('new-conn-name') as HTMLInputElement)?.value.trim();
@@ -3832,8 +3834,8 @@ if (me.totp_enabled) {
   }
 
   function setupSettingsForm() {
-    const form = document.getElementById('settings-form');
-    const saveBtn = document.getElementById('save-settings-btn');
+    const form = document.getElementById('settings-form') as HTMLFormElement | null;
+    const saveBtn = document.getElementById('save-settings-btn') as HTMLButtonElement | null;
     if (!form || !saveBtn) return;
 
     // Plex "Also monitor users" — toggle picker visibility and lazy-load friends
@@ -3909,14 +3911,14 @@ if (me.totp_enabled) {
           radarr_url: formData.get('radarr_url') || null,
           radarr_token: formData.get('radarr_token') || null,
           radarr_root_folder: formData.get('radarr_root_folder') || null,
-          radarr_quality_profile: formData.get('radarr_quality_profile') ? parseInt(formData.get('radarr_quality_profile')) : null,
-          radarr_tags: formData.getAll('radarr_tags').map(id => parseInt(id)),
+          radarr_quality_profile: formData.get('radarr_quality_profile') ? parseInt(formData.get('radarr_quality_profile') as string) : null,
+          radarr_tags: formData.getAll('radarr_tags').map(id => parseInt(id as string)),
 
           sonarr_url: formData.get('sonarr_url') || null,
           sonarr_token: formData.get('sonarr_token') || null,
           sonarr_root_folder: formData.get('sonarr_root_folder') || null,
-          sonarr_quality_profile: formData.get('sonarr_quality_profile') ? parseInt(formData.get('sonarr_quality_profile')) : null,
-          sonarr_tags: formData.getAll('sonarr_tags').map(id => parseInt(id)),
+          sonarr_quality_profile: formData.get('sonarr_quality_profile') ? parseInt(formData.get('sonarr_quality_profile') as string) : null,
+          sonarr_tags: formData.getAll('sonarr_tags').map(id => parseInt(id as string)),
           sonarr_season_folder: formData.get('sonarr_season_folder') === 'true',
 
           trakt_client_id: formData.get('trakt_client_id') || null,
@@ -3966,7 +3968,7 @@ if (me.totp_enabled) {
         }
 
         showMessage('Settings updated successfully!');
-      } catch (e) {
+      } catch (e: any) {
         showMessage(e.message, 'error');
       } finally {
         saveBtn.disabled = false;
@@ -3976,8 +3978,8 @@ if (me.totp_enabled) {
   }
 
   function setupPasswordForm() {
-    const form = document.getElementById('password-form');
-    const updateBtn = document.getElementById('update-password-btn');
+    const form = document.getElementById('password-form') as HTMLFormElement | null;
+    const updateBtn = document.getElementById('update-password-btn') as HTMLButtonElement | null;
     if (!form || !updateBtn) return;
 
     form.addEventListener('submit', async (e) => {
@@ -4011,7 +4013,7 @@ if (me.totp_enabled) {
           const data = await res.json();
           throw new Error(data.detail || 'Failed to update password');
         }
-      } catch (e) {
+      } catch (e: any) {
         showMessage(e.message, 'error');
       } finally {
         updateBtn.disabled = false;
@@ -4053,8 +4055,8 @@ if (me.totp_enabled) {
 
   function setupApiKey() {
     const copyBtn = document.getElementById('copy-api-key-btn');
-    const regenBtn = document.getElementById('regenerate-api-key-btn');
-    const keyInput = document.getElementById('scrob_api_key');
+    const regenBtn = document.getElementById('regenerate-api-key-btn') as HTMLButtonElement | null;
+    const keyInput = document.getElementById('scrob_api_key') as HTMLInputElement | null;
 
     if (copyBtn && keyInput) {
       copyBtn.addEventListener('click', async () => {
@@ -4086,7 +4088,7 @@ if (me.totp_enabled) {
           const data = await res.json();
           keyInput.value = data.api_key;
           showMessage('API key regenerated successfully!');
-        } catch (e) {
+        } catch (e: any) {
           showMessage(e.message, 'error');
         } finally {
           regenBtn.disabled = false;
@@ -4097,7 +4099,7 @@ if (me.totp_enabled) {
   }
 
   function setupHealButton() {
-    const btn = document.getElementById('heal-btn');
+    const btn = document.getElementById('heal-btn') as HTMLButtonElement | null;
     const modal = document.getElementById('heal-modal');
     const cancelBtn = document.getElementById('cancel-heal');
     const confirmBtn = document.getElementById('confirm-heal');
@@ -4129,7 +4131,7 @@ if (me.totp_enabled) {
           const data = await res.json();
           throw new Error(data.detail || 'Failed to start heal');
         }
-      } catch (e) {
+      } catch (e: any) {
         showMessage(e.message, 'error');
       } finally {
         btn.disabled = false;
@@ -4990,6 +4992,12 @@ if (me.totp_enabled) {
 
 <script>
   import QRCode from 'qrcode';
+
+  // Each <script> is its own module, so the first script's helper isn't
+  // visible here.
+  function escapeHtml(s: string): string {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
 
 
   let pendingTotpSecret = '';

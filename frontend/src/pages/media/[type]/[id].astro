@@ -157,7 +157,7 @@ const money = (n: number) =>
               <p class:list={["text-xl italic text-zinc-400 font-light leading-relaxed", item.genres?.length ? "mb-4" : "mb-8"]}>"{item.tagline}"</p>
             )}
 
-            {item.genres?.length > 0 && (
+            {!!item.genres?.length && (
               <div class="flex flex-wrap gap-2 mb-6">
                 {item.genres.map((g: string) => (
                   <span class="px-2.5 py-1.5 bg-zinc-900/40 border border-zinc-800/50 rounded-xl text-zinc-400 text-[10px] font-black uppercase tracking-wider text-center">
@@ -211,13 +211,13 @@ const money = (n: number) =>
                   data-action="rate"
                   data-rating-style="pill"
                   data-user-rating={userRated ? String(item.user_rating) : ""}
-                  title={userRated ? `Your rating: ${fmtRating(item.user_rating)}/10` : "Rate this"}
+                  title={userRated ? `Your rating: ${fmtRating(item.user_rating!)}/10` : "Rate this"}
                   class={`flex items-center gap-1.5 font-black cursor-pointer transition-colors ${userRated ? "text-red-500" : "text-zinc-500 hover:text-red-400"}`}
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={userRated ? "currentColor" : "none"} stroke="currentColor" stroke-width="2" stroke-linejoin="round" class="w-[18px] h-[18px]">
                     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
                   </svg>
-                  <span data-rating-value>{userRated ? fmtRating(item.user_rating) : ""}</span>
+                  <span data-rating-value>{userRated ? fmtRating(item.user_rating!) : ""}</span>
                 </button>
               </span>
             ) : item.user_rating != null && (
@@ -282,7 +282,7 @@ const money = (n: number) =>
                   })}
                 </span>
 
-                {item.production_countries?.length > 0 && (
+                {!!item.production_countries?.length && (
                   <span class="flex items-center gap-1.5">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
                       stroke-width="2" stroke="currentColor" class="w-4 h-4 text-zinc-500">
@@ -402,7 +402,7 @@ const money = (n: number) =>
                     mediaType={item.type}
                     inLibrary={item.in_library ?? false}
                     title={item.title}
-                    token={token}
+                    token={token!}
                     secondary
                   />
                 )}
@@ -439,7 +439,7 @@ const money = (n: number) =>
         {item.type === "movie" && item.tmdb_id && <AwardsList endpoint={`/api/proxy/awards/movie/${item.tmdb_id}`} />}
   
         <!-- Cast -->
-        {item.cast?.length > 0 && (
+        {!!item.cast?.length && (
           <div class="page-section">
             <div class="flex items-center justify-between page-section-head">
               <h2 class="text-3xl font-black text-zinc-100 tracking-tighter uppercase">Top Cast</h2>
@@ -472,7 +472,7 @@ const money = (n: number) =>
                 </a>
               ))}
             </div>
-            <FullCast cast={item.cast} shown={20} />
+            <FullCast cast={item.cast ?? []} shown={20} />
           </div>
         )}
 
@@ -588,11 +588,11 @@ const money = (n: number) =>
 
   if (zoomBtn && modal) {
     function openModal() {
-      modal.classList.remove('hidden');
+      modal?.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
     }
     function closeModal() {
-      modal.classList.add('hidden');
+      modal?.classList.add('hidden');
       document.body.style.overflow = '';
     }
 

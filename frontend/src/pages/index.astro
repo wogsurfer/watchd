@@ -12,6 +12,7 @@ import {
   api,
   type MediaItem,
   type WatchlistMovie,
+  type Last30Summary,
 } from "../lib/api";
 
 const { token } = Astro.locals;
@@ -39,7 +40,7 @@ let upcomingSchedule: any[] = [];
 
 let watchlist: WatchlistMovie[] = [];
 
-let last30 = null;
+let last30: Last30Summary | null = null;
 let onThisDay: any[] = [];
 
 let dashboardStats: any = {

@@ -12,7 +12,7 @@ import watchdIconWhite from "../assets/watchd-icon-white.png";
 import watchdIconRed from "../assets/watchd-icon-red.png";
 
 interface Props {
-  tmdbId: number;
+  tmdbId: number | null;
   mediaType: string;
   watched: boolean;
   inLists: number[];
@@ -20,11 +20,11 @@ interface Props {
   inLibrary: boolean;
   collectionPct: number;
   watchPct?: number;
-  showTmdbId?: number;
+  showTmdbId?: number | null;
   /** The disc of yours holding this season, which the Collection button opens. */
   discId?: number | null;
-  seasonNumber?: number;
-  episodeNumber?: number;
+  seasonNumber?: number | null;
+  episodeNumber?: number | null;
   displaySeasonNumber?: number;
   episodeOrder?: "tmdb" | "tvdb";
   tvdbId?: number;

@@ -1,6 +1,6 @@
 ---
 // A TVDB-linked season opens its TMDB season page; TVDB-only shows have no page.
-import { api, type TvdbSeasonDetail } from "../../../../../lib/api";
+import { api, type TvdbSeason } from "../../../../../lib/api";
 
 export const prerender = false;
 
@@ -9,7 +9,7 @@ const { token } = Astro.locals;
 
 Astro.response.headers.set("Cache-Control", "private, no-cache");
 
-let season: TvdbSeasonDetail | null = null;
+let season: TvdbSeason | null = null;
 
 try {
   season = await api.shows.getTvdbSeason(

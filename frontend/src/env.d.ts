@@ -3,13 +3,8 @@
 
 declare namespace App {
   interface Locals {
-    user: {
-      id: number;
-      username: string;
-      display_name: string;
-      email: string;
-      role: string;
-    } | null;
+    /** The signed-in account, as /auth/me returns it (set by the middleware). */
+    user: import("./lib/api").UserProfile | null;
     token: string | undefined;
   }
 }

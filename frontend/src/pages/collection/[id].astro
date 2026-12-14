@@ -191,8 +191,8 @@ if (!collection && !error) {
   const backdrop = document.getElementById('poster-modal-backdrop');
   const closeBtn = document.getElementById('poster-modal-close');
   if (zoomBtn && modal) {
-    function openModal() { modal.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
-    function closeModal() { modal.classList.add('hidden'); document.body.style.overflow = ''; }
+    function openModal() { modal?.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+    function closeModal() { modal?.classList.add('hidden'); document.body.style.overflow = ''; }
     zoomBtn.addEventListener('click', openModal);
     backdrop?.addEventListener('click', closeModal);
     closeBtn?.addEventListener('click', closeModal);

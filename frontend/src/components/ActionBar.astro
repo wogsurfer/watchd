@@ -6,7 +6,7 @@ interface Props {
   mediaType: string;
   watched: boolean;
   inLists: number[];
-  inWatchlist: boolean;
+  inWatchlist?: boolean;
   inLibrary: boolean;
   collectionPct: number;
   watchPct?: number;
@@ -32,7 +32,7 @@ const {
   mediaType,
   watched,
   inLists,
-  inWatchlist,
+  inWatchlist = false,
   inLibrary,
   collectionPct,
   watchPct = 0,
