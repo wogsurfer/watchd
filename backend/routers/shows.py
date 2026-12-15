@@ -3359,7 +3359,8 @@ async def get_tvdb_show(
     if sonarr_cfg:
         try:
             import httpx as _httpx
-            url = sonarr_cfg.sonarr_url.rstrip("/")
+            from core.radarr import _base
+            url = _base(sonarr_cfg.sonarr_url)
             async with _httpx.AsyncClient(timeout=5.0) as client:
                 res = await client.get(
                     f"{url}/api/v3/series/lookup",

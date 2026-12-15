@@ -11,6 +11,7 @@ from sqlalchemy import select, func
 from db import get_db
 from models.base import MediaType
 from models.media_request import MediaRequest, RequestStatus
+from core.radarr import _base
 from dependencies import get_current_user
 from models.users import User, UserSettings
 from models.show import Show as ShowModel
@@ -44,7 +45,7 @@ async def get_request_status(
             radarr_cfg = _effective_radarr(settings, gs)
             if not radarr_cfg:
                 raise HTTPException(status_code=503, detail="Radarr not configured")
-            url = radarr_cfg.radarr_url.rstrip("/")
+            url = _base(radarr_cfg.radarr_url)
             async with httpx.AsyncClient(timeout=5.0) as client:
                 res = await client.get(
                     f"{url}/api/v3/movie/lookup",
@@ -71,7 +72,7 @@ async def get_request_status(
                 ext_ids = await tmdb_core.get_external_ids(tmdb_id, "tv", api_key=tmdb_key)
                 tvdb_id = ext_ids.get("tvdb_id")
             if tvdb_id:
-                url = sonarr_cfg.sonarr_url.rstrip("/")
+                url = _base(sonarr_cfg.sonarr_url)
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     res = await client.get(
                         f"{url}/api/v3/series/lookup",
