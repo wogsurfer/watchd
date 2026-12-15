@@ -22,7 +22,8 @@ sys.path.append(str(Path(__file__).resolve().parent.parent))
 from db import AsyncSessionLocal
 from core import awards, tmdb, tvdb, wikidata
 from routers.media import get_user_tmdb_key
-from routers.shows import TV_FAMILIES, _name_award_nominees, get_user_tvdb_key
+from core.awards import TV_FAMILIES
+from routers.shows import _name_award_nominees, get_user_tvdb_key
 
 
 _people = awards.split_names

@@ -5,7 +5,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
 from core.tmdb import credits_scenes
-from routers.shows import heatmap_seasons
+from routers.shows.charts import heatmap_seasons
 
 
 class CreditsScenesTests(unittest.TestCase):

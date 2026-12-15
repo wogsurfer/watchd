@@ -1,6 +1,6 @@
 """A season poster picked by hand survives a refresh from TMDB."""
 
-from routers.shows import keep_chosen_season_posters
+from routers.shows.common import keep_chosen_season_posters
 
 
 def test_a_locked_poster_is_kept():
@@ -19,7 +19,7 @@ def test_unlocked_posters_follow_tmdb():
 
 
 def test_a_hidden_season_is_left_out():
-    from routers.shows import outside_hidden
+    from routers.shows.common import outside_hidden
     assert outside_hidden({"season_number": 19}, [19]) is None
     assert outside_hidden({"season_number": 18}, [19]) == {"season_number": 18}
     assert outside_hidden(None, [19]) is None

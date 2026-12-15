@@ -10,7 +10,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
 from core import awards, disk_cache, tvdb
-from routers import shows
+from routers.shows import tvdb_awards
 
 
 def _award(award_name, category, year, winner=False, details=None, person=None):
@@ -234,8 +234,8 @@ class CharacterMatchTests(unittest.TestCase):
     ]
 
     def _name(self, details, category="Outstanding Guest Actress in a Drama Series"):
-        with patch.object(shows, "_show_roles", AsyncMock(return_value=self.roles)):
-            return asyncio.run(shows._name_actors([_award("Primetime Emmy Awards", category, 2009, details=details)], 2734, None))[0]
+        with patch.object(tvdb_awards, "_show_roles", AsyncMock(return_value=self.roles)):
+            return asyncio.run(tvdb_awards._name_actors([_award("Primetime Emmy Awards", category, 2009, details=details)], 2734, None))[0]
 
     def test_title_prefix_and_full_name(self):
         self.assertEqual(self._name('For playing "Det. Olivia Benson"')["person_name"], "Mariska Hargitay")

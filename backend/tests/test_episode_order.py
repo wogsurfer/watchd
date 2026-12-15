@@ -9,7 +9,8 @@ from models.media import Media
 from models.ratings import Rating
 from models.show import Show as ShowModel
 from routers.ratings import RatingIn, submit_rating
-from routers.shows import _enrich_tvdb_seasons, get_tvdb_season
+from routers.shows.common import _enrich_tvdb_seasons
+from routers.shows.tvdb import get_tvdb_season
 
 
 class _EmptyResult:
@@ -223,11 +224,11 @@ class EpisodeOrderMappingTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch(
-                "routers.shows.tvdb_client.get_season",
+                "core.tvdb.get_season",
                 AsyncMock(return_value=tvdb_season),
             ),
             patch(
-                "routers.shows.tmdb.get_show",
+                "core.tmdb.get_show",
                 AsyncMock(return_value=tmdb_show),
             ),
         ):
@@ -313,12 +314,12 @@ class EpisodeOrderMappingTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("routers.shows.get_user_tvdb_key", AsyncMock(return_value="tvdb-key")),
-            patch("routers.shows.get_user_metadata_language", AsyncMock(return_value=None)),
-            patch("routers.shows.get_user_tmdb_key", AsyncMock(return_value=None)),
-            patch("routers.shows.tvdb_client.get_series", AsyncMock(return_value=raw_series)),
-            patch("routers.shows.tvdb_client.get_series_episodes", AsyncMock(return_value=raw_episodes)),
-            patch("routers.shows.tvdb_client.get_season", AsyncMock(return_value={})),
+            patch("routers.shows.tvdb.get_user_tvdb_key", AsyncMock(return_value="tvdb-key")),
+            patch("routers.shows.tvdb.get_user_metadata_language", AsyncMock(return_value=None)),
+            patch("routers.shows.tvdb.get_user_tmdb_key", AsyncMock(return_value=None)),
+            patch("core.tvdb.get_series", AsyncMock(return_value=raw_series)),
+            patch("core.tvdb.get_series_episodes", AsyncMock(return_value=raw_episodes)),
+            patch("core.tvdb.get_season", AsyncMock(return_value={})),
         ):
             result = await get_tvdb_season(
                 tvdb_id=500,
