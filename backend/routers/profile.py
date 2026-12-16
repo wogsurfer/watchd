@@ -2005,6 +2005,12 @@ async def get_stats_top_shows(
     }
 
 
+def _films_rewatched(plays_in_period: dict, seen_before: set) -> int:
+    """How many of the period's films were rewatches: already seen before it
+    began, or played more than once during it. Each film counts once."""
+    return sum(1 for key, plays in plays_in_period.items() if plays > 1 or key in seen_before)
+
+
 @router.get("/{user_id}/stats/overview")
 async def get_stats_overview(
     user_id: int,
@@ -2381,9 +2387,26 @@ async def get_stats_overview(
         ],
     })
 
+    # Films played before the period (an undated play counts as before it).
+    seen_before = set()
+    if since and movie_plays:
+        seen_before = set((await db.execute(
+            select(func.coalesce(Media.tmdb_id, Media.id))
+            .select_from(WatchEvent)
+            .join(Media, Media.id == WatchEvent.media_id)
+            .where(
+                WatchEvent.user_id == user_id,
+                WatchEvent.completed == True,
+                Media.media_type == "movie",
+                or_(WatchEvent.watched_at < since, WatchEvent.watched_at.is_(None)),
+            )
+            .distinct()
+        )).scalars().all())
+
     movies_out = bucket_out(mv)
     movies_out.update({
         "movies": len(movie_plays),
+        "rewatched": _films_rewatched(movie_plays, seen_before),
         "top_movies": top_movies,
         "genres": ranked(movie_genres, 30),
         "release_years": series(movie_release_years),

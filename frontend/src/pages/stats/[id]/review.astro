@@ -97,6 +97,7 @@ const title = year === nowYear ? `${year} so far` : String(year);
         <p class="yr-lede">You spent <b>{num(hours)} hours</b> watching: <b>{plural(mv.movies ?? 0, "film", "films")}</b> and <b>{plural(tv.episodes ?? 0, "episode", "episodes")}</b> of <b>{plural(tv.shows ?? 0, "show", "shows")}</b>.</p>
         <div class="yr-tiles">
           <div><b>{num(plays)}</b><span>plays</span></div>
+          {mv.movies > 0 && mv.rewatched != null && <div><b>{num(mv.rewatched)}</b><span>{mv.rewatched === 1 ? "film" : "films"} rewatched · {Math.round((mv.rewatched / mv.movies) * 100)}% of the films you watched</span></div>}
           <div><b>{num(hours / 24)}</b><span>days of viewing, end to end</span></div>
           {days && <div><b>{num(days.days_watched)}</b><span>days you watched something</span></div>}
           {days?.longest_streak && <div><b>{plural(days.longest_streak.days, "day", "days")}</b><span>longest streak · {longDate(days.longest_streak.start)} to {longDate(days.longest_streak.end)}</span></div>}
