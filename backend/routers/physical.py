@@ -5,11 +5,12 @@ import re
 from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -571,11 +572,11 @@ async def reorder_set(
     return {"ok": True}
 
 
-async def _film_wishes(db: AsyncSession, user_id: int, tmdb_id: int) -> list[PhysicalItem]:
-    """The user's wish list entries for a film (not ones inside a set)."""
+async def _film_wishes(db: AsyncSession, user_id: int, tmdb_ids: list[int]) -> list[PhysicalItem]:
+    """The user's wish list entries for these films (not ones inside a set)."""
     rows = (await db.execute(
         select(PhysicalItem).where(
-            PhysicalItem.user_id == user_id, PhysicalItem.status == "wishlist", PhysicalItem.tmdb_id == tmdb_id,
+            PhysicalItem.user_id == user_id, PhysicalItem.status == "wishlist", PhysicalItem.tmdb_id.in_(tmdb_ids),
             PhysicalItem.parent_id.is_(None), PhysicalItem.is_set.is_(False), PhysicalItem.is_tv.is_(False),
         ).order_by(PhysicalItem.id)
     )).scalars().all()
@@ -615,7 +616,7 @@ async def create_item(
     wishes = []
     if (fields.status or "owned") == "owned" and fields.tmdb_id and not (fields.is_tv or fields.is_set or fields.in_set) \
             and (fields.specs or {}).get("tmdb_kind") != "tv":
-        wishes = await _film_wishes(db, current_user.id, fields.tmdb_id)
+        wishes = await _film_wishes(db, current_user.id, [fields.tmdb_id])
     item = next((w for w in wishes if same_disc(w, fields.format, fields.barcode)), None)
     moved = item is not None
     if moved:
@@ -694,18 +695,113 @@ async def delete_item(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    item = await _own_item(db, current_user.id, item_id)
-    # Deleting a set deletes the films in it too.
-    for release in [item, *item.contents]:
-        for slot in ART_SLOTS:
-            _remove_files(_own_art(release, slot))
-    for film in item.contents:
-        await db.delete(film)
-    await db.delete(item)
+    await _delete(db, current_user.id, [await _own_item(db, current_user.id, item_id)])
+    return {"deleted": item_id}
+
+
+async def _delete(db: AsyncSession, user_id: int, items: list[PhysicalItem]) -> None:
+    """Delete releases and their images; a set goes with the films in it."""
+    releases = [r for item in items for r in (*item.contents, item)]
+    files = [_own_art(r, slot) for r in releases for slot in ART_SLOTS]
+    for release in releases:
+        await db.delete(release)
+    await db.flush()
+    await rebuild_collection_mirror(db, user_id)
+    await db.commit()
+    for stored in files:
+        _remove_files(stored)
+
+
+class Several(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=5000)
+
+
+class SeveralFields(Several):
+    """What to change on all of them; anything left out stays as it is."""
+    status: Literal["owned", "wishlist"] | None = None
+    format: str | None = None
+    package: str | None = None
+    condition: str | None = None
+    store: str | None = None
+    location: str | None = None
+    owner: str | None = None
+    distributor: str | None = None
+    edition: str | None = None
+    purchase_date: date | None = None
+    disc_release_date: date | None = None
+    audience_rating: str | None = None
+    seen_in_cinema: Literal["Yes", "No", "Not Applicable"] | None = None
+
+
+async def _own_several(db: AsyncSession, user_id: int, ids: list[int]) -> list[PhysicalItem]:
+    """These releases of the user's, all of them or none. Films inside a set
+    go by their set."""
+    wanted = set(ids)
+    items = (await db.execute(
+        select(PhysicalItem).options(selectinload(PhysicalItem.contents))
+        .where(PhysicalItem.id.in_(wanted), PhysicalItem.user_id == user_id, PhysicalItem.parent_id.is_(None))
+    )).scalars().all()
+    if len(items) != len(wanted):
+        raise HTTPException(status_code=404, detail="Some of those discs aren't there any more")
+    return list(items)
+
+
+def change_release(item: PhysicalItem, changes: dict) -> None:
+    """Set the given details on a release, leaving the rest alone."""
+    specs = dict(item.specs or {})
+    for key, value in changes.items():
+        if key in ("audience_rating", "seen_in_cinema"):
+            specs[key] = value
+        elif key != "status":
+            setattr(item, key, value)
+    item.specs = specs
+    item.edited_locally = True
+
+
+@router.post("/several/edit")
+async def edit_several(
+    body: SeveralFields,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Change the same details on several releases, or move them between the
+    collection and the wish list."""
+    changes = {
+        k: v.strip() if isinstance(v, str) else v
+        for k, v in body.model_dump(exclude={"ids"}).items() if v is not None and (not isinstance(v, str) or v.strip())
+    }
+    if not changes:
+        raise HTTPException(status_code=422, detail="Nothing to change")
+    items = await _own_several(db, current_user.id, body.ids)
+    now = await db.scalar(select(func.localtimestamp()))
+    status = changes.get("status")
+    for item in items:
+        change_release(item, changes)
+        if not status or status == item.status:
+            continue
+        # The films in a set move with it.
+        for release in (item, *item.contents):
+            release.status = status
+            release.edited_locally = True
+            if status == "owned":
+                release.date_added = now
+                if release.media_id is None and not release.is_set:
+                    await link_media(db, release, await get_user_tmdb_key(db, current_user.id))
     await db.flush()
     await rebuild_collection_mirror(db, current_user.id)
     await db.commit()
-    return {"deleted": item_id}
+    return {"changed": len(items)}
+
+
+@router.post("/several/delete")
+async def delete_several(
+    body: Several,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    items = await _own_several(db, current_user.id, body.ids)
+    await _delete(db, current_user.id, items)
+    return {"deleted": len(items)}
 
 
 async def _store_art(db: AsyncSession, item: PhysicalItem, slot: str, data: bytes) -> str:
@@ -1032,7 +1128,7 @@ async def field_options(
     return options
 
 
-_QUICK_FIELDS = ("format", "package", "condition", "audience_rating", "store", "location", "owner")
+_QUICK_FIELDS = ("format", "package", "condition", "audience_rating", "store", "location", "owner", "distributor", "edition")
 
 
 def by_use(counts: Counter) -> list[str]:
@@ -1045,14 +1141,14 @@ def by_use(counts: Counter) -> list[str]:
 
 @router.get("/quick-options")
 async def quick_options(
-    tmdb_id: int | None = None,
+    tmdb_id: list[int] | None = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """The values offered by the quick-add pop-up, and what it starts with:
     the usual condition, location and owner, the last disc's format and,
     while adding several in one go, its store and purchase date. With
-    `tmdb_id`, also the film's wish list entries."""
+    `tmdb_id`, also those films' wish list entries."""
     counts = await _pick_counts(db, current_user.id)
     values = {field: by_use(counts[field]) for field in _QUICK_FIELDS}
     usual = lambda field: next((v for v in values[field] if counts[field][v]), None)
@@ -1073,7 +1169,7 @@ async def quick_options(
         "purchase_date": last.purchase_date if last and last.recent else None,
     }, "wishes": [
         {
-            **{k: getattr(w, k) for k in ("format", "barcode", "package", "condition", "store", "location", "owner", "disc_release_date")},
+            **{k: getattr(w, k) for k in ("tmdb_id", "format", "barcode", "package", "condition", "store", "location", "owner", "disc_release_date")},
             **{k: (w.specs or {}).get(k) for k in ("audience_rating", "seen_in_cinema")},
         }
         for w in (await _film_wishes(db, current_user.id, tmdb_id) if tmdb_id else [])

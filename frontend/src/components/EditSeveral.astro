@@ -1,0 +1,152 @@
+---
+// Changing, moving or deleting the discs ticked on the collection page.
+// Opened by an "edit-several:open" event ({ mode, discs }); answers with
+// "edit-several:done" once saved. Looks like the quick-add pop-up (its
+// styles are in QuickDisc.astro, which is on every page).
+const fields = [
+  { key: "format", label: "Format" },
+  { key: "package", label: "Packaging" },
+  { key: "condition", label: "Condition" },
+  { key: "seen_in_cinema", label: "Seen in cinema" },
+  { key: "audience_rating", label: "Audience rating" },
+  { key: "store", label: "Store" },
+  { key: "purchase_date", label: "Purchase date", date: true },
+  { key: "disc_release_date", label: "Disc release date", date: true },
+  { key: "distributor", label: "Distributor", type: true },
+  { key: "edition", label: "Edition", type: true },
+  { key: "location", label: "Location" },
+  { key: "owner", label: "Owner" },
+];
+---
+
+<dialog id="edit-several" class="qd" aria-labelledby="es-title">
+  <form id="es-form" novalidate>
+    <header class="qd-head">
+      <div class="qd-film">
+        <h2 id="es-title"></h2>
+        <p class="qd-dim" id="es-sub"></p>
+      </div>
+      <button type="button" class="qd-x" data-es-close aria-label="Close">✕</button>
+    </header>
+    <ul class="es-titles" id="es-titles" hidden></ul>
+    <div class="qd-grid" id="es-fields">
+      {fields.map((f) => (
+        <label data-field={f.key}>{f.label}
+          {f.date ? <input type="date" name={f.key} />
+            : f.type ? <input name={f.key} list={`es-${f.key}`} autocomplete="off" placeholder="Keep as is" />
+            : <select name={f.key}></select>}
+          {f.type && <datalist id={`es-${f.key}`}></datalist>}
+        </label>
+      ))}
+    </div>
+    <p class="qd-error" id="es-error" role="alert" hidden></p>
+    <div class="qd-actions">
+      <button type="submit" class="qd-btn main" id="es-save"></button>
+      <button type="button" class="qd-btn" data-es-close>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<style is:global>
+  .es-titles { max-height: 40vh; overflow-y: auto; margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: var(--surface-sunken); border: 1px solid var(--line-mid); font-size: 13px; line-height: 1.8; }
+</style>
+
+<script>
+  import { CINEMA, count, fillSelect, quickOptions, today } from "../lib/collection/discForm";
+
+  type Mode = "edit" | "owned" | "wishlist" | "delete";
+  interface Disc { id: number; title: string; format?: string; films: number }
+
+  const dialog = document.getElementById("edit-several") as HTMLDialogElement;
+  const form = document.getElementById("es-form") as HTMLFormElement;
+  const $ = (id: string) => document.getElementById(id)!;
+  const save = $("es-save") as HTMLButtonElement;
+  // Bought off the wish list: where, when, and where they're kept.
+  const BUYING = ["store", "purchase_date", "condition", "location", "owner"];
+  let mode: Mode = "edit";
+  let discs: Disc[] = [];
+  let run = 0;
+
+  const showError = (msg: string) => { $("es-error").textContent = msg; $("es-error").hidden = !msg; };
+
+  async function open(detail: { mode: Mode; discs: Disc[] }) {
+    ({ mode, discs } = detail);
+    const mine = ++run;
+    const n = count(discs.length, "disc");
+    const films = discs.reduce((sum, d) => sum + d.films, 0);
+    const withFilms = films ? ` Box sets take their ${count(films, "film")} with them.` : "";
+    form.reset();
+    showError("");
+    $("es-title").textContent = { edit: `Edit ${n}`, owned: `Move ${n} to your collection`, wishlist: `Move ${n} to your wish list`, delete: `Delete ${n}?` }[mode];
+    $("es-sub").textContent = {
+      edit: "Only what you change is saved; the rest stays as it is on each disc.",
+      owned: `These details go on every disc.${withFilms}`,
+      wishlist: `Their details are kept.${withFilms}`,
+      delete: `This can't be undone.${withFilms}`,
+    }[mode];
+    save.textContent = { edit: `Save to ${n}`, owned: "Move to collection", wishlist: "Move to wish list", delete: `Delete ${n}` }[mode];
+    $("es-titles").hidden = mode === "edit";
+    $("es-titles").replaceChildren(...discs.map((d) => {
+      const li = document.createElement("li");
+      li.textContent = d.title + (d.films ? ` (${count(d.films, "film")})` : d.format ? ` · ${d.format}` : "");
+      return li;
+    }));
+    const asks = mode === "edit" || mode === "owned";
+    $("es-fields").hidden = !asks;
+    form.querySelectorAll<HTMLElement>("[data-field]").forEach((l) => { l.hidden = mode === "owned" && !BUYING.includes(l.dataset.field!); });
+    save.disabled = asks;
+    if (!dialog.open) dialog.showModal();
+    if (!asks) return;
+    try {
+      const { values, defaults } = await quickOptions();
+      if (mine !== run) return;
+      const start = mode === "owned" ? { purchase_date: today(), ...Object.fromEntries(Object.entries(defaults).filter(([, v]) => v)) } as Record<string, string> : {};
+      for (const el of form.querySelectorAll<HTMLSelectElement>("select")) {
+        fillSelect(el, el.name, el.name === "seen_in_cinema" ? CINEMA : values[el.name], BUYING.includes(el.name) ? start[el.name] : null, "Keep as is");
+      }
+      for (const key of ["distributor", "edition"]) $(`es-${key}`).replaceChildren(...values[key].map((v) => new Option("", v)));
+      if (start.purchase_date) (form.elements.namedItem("purchase_date") as HTMLInputElement).value = start.purchase_date;
+      save.disabled = false;
+    } catch {
+      if (mine === run) showError("Couldn't load your options. Close this and try again.");
+    }
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    const body: Record<string, unknown> = { ids: discs.map((d) => d.id) };
+    if (mode === "edit" || mode === "owned") {
+      for (const [key, value] of new FormData(form)) if (String(value).trim()) body[key] = String(value).trim();
+    }
+    if (mode === "edit" && Object.keys(body).length === 1) return showError("Nothing's been changed yet.");
+    if (mode === "owned" || mode === "wishlist") body.status = mode;
+    const label = save.textContent;
+    const mine = run;
+    showError("");
+    save.disabled = true;
+    save.textContent = mode === "delete" ? "Deleting…" : "Saving…";
+    try {
+      const res = await fetch(`/api/proxy/physical/several/${mode === "delete" ? "delete" : "edit"}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const detail = (await res.json().catch(() => ({}))).detail;
+        throw new Error(typeof detail === "string" ? detail : "");
+      }
+      window.dispatchEvent(new CustomEvent("edit-several:done", { detail: { mode, n: discs.length } }));
+      if (mine === run) dialog.close();
+    } catch (err) {
+      if (mine !== run) return;
+      showError(`${(err as Error).message || "Couldn't save"}. Nothing was changed.`);
+      save.disabled = false;
+      save.textContent = label;
+    }
+  });
+
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog || (e.target as HTMLElement).closest("[data-es-close]")) dialog.close();
+  });
+  dialog.addEventListener("close", () => { run++; });
+  window.addEventListener("edit-several:open", (e) => open((e as CustomEvent).detail));
+</script>

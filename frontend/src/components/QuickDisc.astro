@@ -53,8 +53,9 @@
 </dialog>
 
 <script>
+  import { CINEMA, fillSelect, quickOptions, sameDisc, today, type Wish } from "../lib/collection/discForm";
+
   interface QuickDisc { tmdbId: number; title?: string; year?: string | null; cover?: string | null; barcode?: string; format?: string }
-  interface QuickOptions { values: Record<string, string[]>; defaults: Record<string, string | null>; wishes: Record<string, string | null>[] }
 
   const dialog = document.getElementById("quick-disc") as HTMLDialogElement;
   const form = document.getElementById("qd-form") as HTMLFormElement;
@@ -63,10 +64,9 @@
   const cover = $("qd-cover") as HTMLImageElement;
   const CHIPS = ["format", "package", "condition", "seen_in_cinema"];
   const SELECTS = ["audience_rating", "store", "location", "owner"];
-  const BOARDS = /^(MPAA|BBFC|AOFLC|CMPRS|FSK|IFR)(.+)$/;
   let film: QuickDisc | null = null;
   let opened = 0;
-  let wished: Record<string, string | null> | undefined;
+  let wished: Wish | undefined;
 
   const showError = (msg: string) => { $("qd-error").textContent = msg; $("qd-error").hidden = !msg; };
 
@@ -80,29 +80,6 @@
       b.setAttribute("aria-pressed", String(value === on));
       return b;
     }));
-  }
-
-  function select(key: string, values: string[], on: string | null | undefined) {
-    const el = form.elements.namedItem(key) as HTMLSelectElement;
-    el.replaceChildren(new Option("Choose", ""));
-    if (key !== "audience_rating") el.append(...values.map((v) => new Option(v, v)));
-    else {
-      // Stored run together with the ratings board ("MPAAPG-13").
-      const groups = new Map<string, HTMLOptionElement[]>();
-      for (const v of values) {
-        const m = BOARDS.exec(v);
-        const board = m && ["MPAA", "BBFC", "AOFLC"].includes(m[1]) ? m[1] : "Others";
-        groups.set(board, [...(groups.get(board) ?? []), new Option(m ? `${m[1]} ${m[2]}` : v, v)]);
-      }
-      for (const board of ["MPAA", "BBFC", "AOFLC", "Others"]) {
-        if (!groups.has(board)) continue;
-        const g = document.createElement("optgroup");
-        g.label = board;
-        g.append(...groups.get(board)!);
-        el.append(g);
-      }
-    }
-    el.value = on ?? "";
   }
 
   form.addEventListener("click", (e) => {
@@ -157,7 +134,7 @@
         return res.json();
       };
       const [options, found] = await Promise.all([
-        get(`quick-options?tmdb_id=${film.tmdbId}`) as Promise<QuickOptions>,
+        quickOptions([film.tmdbId]),
         film.title ? null : get(`lookup?tmdb_id=${film.tmdbId}&kind=movie`),
       ]);
       if (run !== opened) return;
@@ -169,10 +146,9 @@
       const { values, wishes } = options;
       // On the wish list: start from the disc wished for, unless the one
       // being added is already known to be another.
-      const bare = (code?: string | null) => (code ?? "").replace(/^0+/, "");
-      const wish = wishes.find((w) => (!film!.format || !w.format || w.format === film!.format)
-        && (!film!.barcode || !w.barcode || bare(w.barcode) === bare(film!.barcode)));
-      const defaults = { ...options.defaults, ...Object.fromEntries(Object.entries(wish ?? {}).filter(([, v]) => v)) };
+      const wish = wishes.find((w) => sameDisc(w, film!.format, film!.barcode));
+      const defaults: Record<string, string | null> = { ...options.defaults };
+      for (const [key, v] of Object.entries(wish ?? {})) if (typeof v === "string" && v) defaults[key] = v;
       wished = wish;
       const onList = wishes[0];
       $("qd-wish").hidden = !onList;
@@ -183,11 +159,9 @@
       chips("format", [...new Set([...(format ? [format] : []), ...values.format])], format);
       chips("package", values.package, defaults.package);
       chips("condition", values.condition, defaults.condition);
-      chips("seen_in_cinema", ["Yes", "No", "Not Applicable"], defaults.seen_in_cinema);
-      for (const key of SELECTS) select(key, values[key], defaults[key]);
-      const now = new Date();
-      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      (form.elements.namedItem("purchase_date") as HTMLInputElement).value = defaults.purchase_date ?? today;
+      chips("seen_in_cinema", CINEMA, defaults.seen_in_cinema);
+      for (const key of SELECTS) fillSelect(form.elements.namedItem(key) as HTMLSelectElement, key, values[key], defaults[key]);
+      (form.elements.namedItem("purchase_date") as HTMLInputElement).value = defaults.purchase_date ?? today();
       (form.elements.namedItem("disc_release_date") as HTMLInputElement).value = defaults.disc_release_date ?? "";
       saveBtn.disabled = false;
     } catch {
@@ -239,6 +213,7 @@
       if (!res.ok) throw new Error();
       const { id, moved, still_wished } = await res.json();
       markOwned(adding.tmdbId);
+      window.dispatchEvent(new CustomEvent("quick-disc:added", { detail: { tmdbId: adding.tmdbId } }));
       if (run !== opened) return;
       $("qd-fields").hidden = $("qd-actions").hidden = true;
       $("qd-done").hidden = false;

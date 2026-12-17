@@ -4,6 +4,7 @@
 // form. TMDB supplies the film's details when it's saved.
 import Base from "../../layouts/Base.astro";
 import CollectionNav from "../../components/CollectionNav.astro";
+import AddSeveral from "../../components/AddSeveral.astro";
 import PhysicalForm from "../../components/PhysicalForm.astro";
 import { api } from "../../lib/api";
 export const prerender = false;
@@ -81,11 +82,19 @@ const coverUrl = p.get("cover");
       <p id="add-status" class="add-status"></p>
       <div id="add-product" class="add-product" hidden></div>
       <div id="add-results" class="add-results"></div>
+      {!inSet && (
+        <div id="add-ticked" class="add-ticked" hidden>
+          <div id="add-ticked-list" class="add-ticked-list"></div>
+          <button type="button" class="add-go" id="add-ticked-go"></button>
+          <p class="add-dim">Search again to tick more.</p>
+        </div>
+      )}
       <p class="add-manual">Can't find it? <a href={`/collection/add?${new URLSearchParams({ title: "", ...(inSet ? { set: inSet } : {}) })}`}>Fill in the form yourself</a>.</p>
       {!inSet && <p class="add-manual">Adding a box set or a disc with several films? <a href="/collection/add?newset=1">Start the set</a>, then add its films to it.</p>}
     </div>
   )}
 
+  {!picked && !inSet && <AddSeveral />}
   {picked && <PhysicalForm item={prefill as any} options={options} coverUrl={coverUrl} />}
 </Base>
 
@@ -97,6 +106,44 @@ const coverUrl = p.get("cover");
     const productEl = document.getElementById("add-product")!;
     const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
     let productImage: string | null = null;
+
+    // Films ticked to add together, kept through further searches.
+    interface Film { tmdbId: number; title: string; year: string | null; cover: string | null; barcode?: string; format?: string }
+    const ticked = new Map<number, Film>();
+    const filmOf = (link: HTMLAnchorElement): Film => {
+      const p = new URL(link.href).searchParams;
+      return {
+        tmdbId: Number(p.get("tmdb")), title: p.get("title") ?? "", year: p.get("year"), cover: p.get("cover"),
+        barcode: p.get("barcode") ?? undefined, format: p.get("format") ?? undefined,
+      };
+    };
+    const tray = document.getElementById("add-ticked");
+    function showTicked() {
+      if (!tray) return;
+      tray.hidden = !ticked.size;
+      document.getElementById("add-ticked-go")!.textContent = `Add ${ticked.size} film${ticked.size === 1 ? "" : "s"}`;
+      document.getElementById("add-ticked-list")!.innerHTML = [...ticked.values()]
+        .map((f) => `<button type="button" data-untick="${f.tmdbId}" aria-label="Untick ${esc(f.title)}">${esc(f.title)} <span aria-hidden="true">✕</span></button>`).join("");
+      results.querySelectorAll<HTMLInputElement>("[data-tick]").forEach((b) => { b.checked = ticked.has(Number(b.dataset.tick)); });
+    }
+    results.addEventListener("change", (e) => {
+      const box = (e.target as HTMLElement).closest<HTMLInputElement>("[data-tick]");
+      if (!box) return;
+      const film = filmOf(box.closest(".add-cell")!.querySelector("a")!);
+      if (box.checked) ticked.set(film.tmdbId, film); else ticked.delete(film.tmdbId);
+      showTicked();
+    });
+    tray?.addEventListener("click", (e) => {
+      const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-untick]");
+      if (chip) { ticked.delete(Number(chip.dataset.untick)); return showTicked(); }
+      if (!(e.target as HTMLElement).closest("#add-ticked-go")) return;
+      const films = [...ticked.values()];
+      if (films.length === 1) window.dispatchEvent(new CustomEvent("quick-disc:open", { detail: films[0] }));
+      else window.dispatchEvent(new CustomEvent("add-several:open", { detail: { films } }));
+    });
+    for (const added of ["add-several:added", "quick-disc:added"]) {
+      window.addEventListener(added, (e) => { ticked.delete((e as CustomEvent<{ tmdbId: number }>).detail.tmdbId); showTicked(); });
+    }
 
     async function find(barcode: string, q: string) {
       status.textContent = barcode ? "Looking up the barcode…" : "Searching…";
@@ -129,10 +176,12 @@ const coverUrl = p.get("cover");
         const link = new URLSearchParams({ title: r.title, tmdb: String(r.tmdb_id), kind: r.kind, ...(r.year ? { year: r.year } : {}), ...(barcode && !intoSet ? { barcode } : {}), ...(fmt && !intoSet ? { format: fmt } : {}), ...(intoSet ? { set: intoSet } : {}) });
         const cover = productImage || (r.poster ? r.poster.replace("/w185/", "/w500/") : "");
         if (cover) link.set("cover", cover);
-        return `<a class="add-result" ${r.kind === "movie" && !intoSet ? "data-quick" : ""} href="/collection/add?${link}">
+        const tick = r.kind === "movie" && !intoSet
+          ? `<label class="add-tick" title="Tick to add several at once"><input type="checkbox" data-tick="${r.tmdb_id}"${ticked.has(r.tmdb_id) ? " checked" : ""} aria-label="Select ${esc(r.title)}" /></label>` : "";
+        return `<div class="add-cell">${tick}<a class="add-result" ${r.kind === "movie" && !intoSet ? "data-quick" : ""} href="/collection/add?${link}">
           ${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" />` : `<span class="add-noposter"></span>`}
           <span><b>${esc(r.title)}</b><i>${[r.year, r.kind === "tv" ? "TV series" : "Film"].filter(Boolean).map(esc).join(" · ")}</i></span>
-        </a>`;
+        </a></div>`;
       }).join("");
     }
 
@@ -142,11 +191,7 @@ const coverUrl = p.get("cover");
       const link = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-quick]");
       if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
-      const q = new URL(link.href).searchParams;
-      window.dispatchEvent(new CustomEvent("quick-disc:open", { detail: {
-        tmdbId: Number(q.get("tmdb")), title: q.get("title"), year: q.get("year"), cover: q.get("cover"),
-        barcode: q.get("barcode") ?? undefined, format: q.get("format") ?? undefined,
-      } }));
+      window.dispatchEvent(new CustomEvent("quick-disc:open", { detail: filmOf(link) }));
     });
 
     form.addEventListener("submit", (e) => {
@@ -185,6 +230,15 @@ const coverUrl = p.get("cover");
   .add-result img, .add-noposter { flex: none; width: 46px; aspect-ratio: 2 / 3; border-radius: 6px; object-fit: cover; background: var(--surface-strong); }
   .add-result b { display: block; color: var(--color-zinc-100); font-size: 14px; }
   .add-result i { color: #71717a; font-size: 12px; font-style: normal; }
+  .add-cell { position: relative; display: grid; }
+  .add-cell:has(.add-tick) .add-result { padding-right: 46px; }
+  .add-cell:has(:checked) .add-result { border-color: #e50914; }
+  .add-tick { position: absolute; top: 0; right: 0; bottom: 0; display: grid; place-items: center; width: 46px; cursor: pointer; }
+  .add-tick input { width: 19px; height: 19px; accent-color: #e50914; cursor: pointer; }
+  .add-ticked { position: sticky; bottom: 76px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding: 12px; border-radius: 16px; background: var(--surface-hover); border: 1px solid var(--line-strong); }
+  .add-ticked[hidden] { display: none; }
+  .add-ticked-list { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; max-height: 30vh; overflow-y: auto; }
+  .add-ticked-list button { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 12px; }
   .add-manual { margin-top: 18px; color: #71717a; font-size: 13px; }
   .add-manual a { color: var(--color-zinc-300); text-decoration: underline; }
   @media (max-width: 640px) { .add-find { grid-template-columns: 1fr; } }

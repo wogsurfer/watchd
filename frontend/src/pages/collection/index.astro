@@ -4,6 +4,7 @@
 // the right. The whole collection is sent once and filtered in the browser.
 import Base from "../../layouts/Base.astro";
 import CollectionNav from "../../components/CollectionNav.astro";
+import EditSeveral from "../../components/EditSeveral.astro";
 import { api, type PhysicalSummary } from "../../lib/api";
 import watchdIconWhite from "../../assets/watchd-icon-white.png";
 import watchdIconRed from "../../assets/watchd-icon-red.png";
@@ -51,6 +52,7 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
             {["All", "#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) => <button type="button" data-letter={l}>{l}</button>)}
           </div>
           <div class="coll-controls">
+            <button type="button" id="coll-select" class="coll-cols-btn coll-select-btn" aria-pressed="false">Select</button>
             <label class="coll-select">
               <span>Sort</span>
               <select id="coll-sort">
@@ -143,6 +145,16 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
             <div class="coll-detail-empty">Pick a disc to see its details</div>
           </aside>
         </div>
+
+        <div class="coll-bar" id="coll-bar" role="region" aria-label="Selected discs" hidden>
+          <b id="coll-ticked" aria-live="polite"></b>
+          <button type="button" id="coll-tick-all">Select all shown</button>
+          <button type="button" data-need id="coll-tick-none">Clear</button>
+          <button type="button" data-need data-several="edit" class="main">Edit together</button>
+          <button type="button" data-need data-several={status === "wishlist" ? "owned" : "wishlist"}>{status === "wishlist" ? "Move to collection" : "Move to wish list"}</button>
+          <button type="button" data-need data-several="delete" class="danger">Delete</button>
+        </div>
+        <EditSeveral />
       </>
     )}
   </div>
@@ -165,7 +177,7 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
   if (root && dataEl && document.getElementById("coll-grid")) {
     const all: PhysicalSummary[] = JSON.parse(dataEl.textContent || "[]");
     // Box sets hold their films; `kids` looks a set's films up.
-    const kids = prepareSets(all);
+    let kids = prepareSets(all);
     const icons = document.getElementById("coll-icons")!.dataset;
     const status = root.dataset.status || "owned";
 
@@ -219,7 +231,14 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
       try { localStorage.setItem("collection-view", JSON.stringify({ sort: state.sort, dir: state.dir, view: state.view, size: state.size, group: state.group, cols, foldersHidden: state.foldersHidden })); } catch {}
     };
 
-    const inStatus = all.filter((i) => i.status === status && !i.parent_id);
+    const shelf = () => all.filter((i) => i.status === status && !i.parent_id);
+    let inStatus = shelf();
+    // Discs ticked to change together; they stay ticked through a search or
+    // another folder.
+    const ticked = new Set<number>();
+    let selecting = false;
+    let shown: number[] = [];
+    let lastTicked: number | null = null;
     // The shelf rules (lib/collection/shelf.ts) with this page's filters.
     const folderOf = (i: PhysicalSummary, group: string) => shelfFolderOf(i, group, kids);
     const matches = (i: PhysicalSummary, skipFolder = false) => shelfMatches(i, state, kids, skipFolder);
@@ -246,8 +265,9 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
       const k = kids(i);
       const h = hits(i);
       const sub = h.length ? `Includes ${h.map((x) => x.title).join(", ")}` : [i.release_year, i.edition].filter(Boolean).join(" · ");
-      return `<button type="button" class="coll-card${i.is_set ? " is-set" : ""}${i.id === state.selected ? " selected" : ""}" data-id="${i.id}" title="${esc(i.title)}${i.is_set ? ` · ${esc(k.map((x) => x.title).join(", "))}` : i.edition ? ` · ${esc(i.edition)}` : ""}">
+      return `<button type="button" class="coll-card${i.is_set ? " is-set" : ""}${i.id === state.selected ? " selected" : ""}${ticked.has(i.id) ? " ticked" : ""}"${selecting ? ` aria-pressed="${ticked.has(i.id)}"` : ""} data-id="${i.id}" title="${esc(i.title)}${i.is_set ? ` · ${esc(k.map((x) => x.title).join(", "))}` : i.edition ? ` · ${esc(i.edition)}` : ""}">
         <span class="coll-cover">${i.cover ? `<img src="${i.cover}" alt="" loading="lazy" decoding="async" />` : `<span class="coll-nocover">${esc(i.title)}</span>`}
+          <span class="coll-tick" aria-hidden="true">✓</span>
           ${i.unedited ? `<span class="coll-new" title="Never edited: no cover scan or details yet">NEW</span>` : ""}
           ${status === "owned" ? `<img class="coll-w" src="${seen}" alt="${i.seen ? "Seen" : "Not seen"}" />` : ""}
           ${i.is_set ? `<span class="coll-set">${esc(setSize(k))}</span>` : ""}
@@ -270,16 +290,17 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
       const toggle = i.is_set
         ? `<button type="button" class="coll-expand${open ? " open" : ""}" data-expand="${i.id}" aria-label="${open ? "Hide" : "Show"} the films in this set">▸</button>`
         : "";
-      const self = `<tr data-id="${i.id}" class="${[i.id === state.selected && "selected", kid && "kid", i.is_set && "set"].filter(Boolean).join(" ")}">
-        ${cols.map((c) => c === "title"
-          ? `<td class="t">${toggle}${esc(i.title)}${i.is_set ? ` <span class="coll-set-inline">${esc(setSize(k))}</span>` : ""}</td>`
-          : `<td class="${COLS[c].dim ? "dim" : ""}" title="${esc(cellText(i, c))}">${COLS[c].cell ? COLS[c].cell!(i) : esc((i as any)[c])}</td>`).join("")}
+      const self = `<tr data-id="${i.id}" class="${[i.id === state.selected && "selected", ticked.has(i.id) && "ticked", kid && "kid", i.is_set && "set"].filter(Boolean).join(" ")}">
+        ${cols.map((c, n) => [c, n || !selecting || kid ? "" : `<input type="checkbox" class="coll-box"${ticked.has(i.id) ? " checked" : ""} aria-label="Select ${esc(i.title)}" />`]).map(([c, box]) => c === "title"
+          ? `<td class="t">${box}${toggle}${esc(i.title)}${i.is_set ? ` <span class="coll-set-inline">${esc(setSize(k))}</span>` : ""}</td>`
+          : `<td class="${COLS[c].dim ? "dim" : ""}" title="${esc(cellText(i, c))}">${box}${COLS[c].cell ? COLS[c].cell!(i) : esc((i as any)[c])}</td>`).join("")}
       </tr>`;
       return open ? self + (h.length && !state.expanded.has(i.id) ? h : k).map((x) => row(x, true)).join("") : self;
     }
 
     function render() {
       const visible = sorted(inStatus.filter((i) => matches(i)));
+      shown = visible.map((i) => i.id);
       // The show's name: what its discs' titles share ("Breaking Bad: The
       // First Season", "Breaking Bad: The Second Season"... -> "Breaking Bad").
       const showTitles = state.show ? all.filter((i) => i.tmdb_id === state.show && i.tmdb_kind === "tv").map((i) => i.title) : [];
@@ -298,11 +319,92 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
       else rows.innerHTML = visible.map((i) => row(i)).join("");
       document.querySelectorAll<HTMLButtonElement>("#coll-letters button").forEach((b) => b.classList.toggle("active", b.dataset.letter === state.letter));
       document.querySelectorAll<HTMLButtonElement>(".coll-views button").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
-      $("coll-head").innerHTML = cols.map((c) => `<th data-sort="${c}" draggable="true" title="Click to sort, drag to move" data-active="${c === state.sort ? (state.dir > 0 ? "asc" : "desc") : ""}">${esc(COLS[c].label)}</th>`).join("");
+      $("coll-head").innerHTML = cols.map((c, n) => `<th data-sort="${c}" draggable="true" title="Click to sort, drag to move" data-active="${c === state.sort ? (state.dir > 0 ? "asc" : "desc") : ""}">${n || !selecting ? "" : `<input type="checkbox" class="coll-box" id="coll-box-all" aria-label="Select all shown" />`}${esc(COLS[c].label)}</th>`).join("");
       $("coll-cols-btn").hidden = state.view !== "list";
       if (state.view !== "list") $("coll-cols").hidden = true;
       renderFolders();
+      showTicks();
     }
+
+    // ── Ticking several discs ────────────────────────────────────────────
+    function showTicks() {
+      root!.classList.toggle("selecting", selecting);
+      const btn = $("coll-select");
+      btn.setAttribute("aria-pressed", String(selecting));
+      btn.textContent = selecting ? "Done" : "Select";
+      $("coll-bar").hidden = !selecting;
+      if (!selecting) return;
+      document.querySelectorAll<HTMLElement>(".coll-card, #coll-rows tr").forEach((el) => {
+        const on = ticked.has(Number(el.dataset.id));
+        el.classList.toggle("ticked", on);
+        if (el.matches(".coll-card")) el.setAttribute("aria-pressed", String(on));
+        const box = el.querySelector<HTMLInputElement>(".coll-box");
+        if (box) box.checked = on;
+      });
+      const here = shown.filter((id) => ticked.has(id)).length;
+      const hidden = ticked.size - here;
+      $("coll-ticked").innerHTML = `${ticked.size.toLocaleString()} selected${hidden ? ` <span>(${hidden.toLocaleString()} not shown)</span>` : ""}`;
+      document.querySelectorAll<HTMLButtonElement>("#coll-bar [data-need]").forEach((b) => { b.disabled = !ticked.size; });
+      const allBox = document.getElementById("coll-box-all") as HTMLInputElement | null;
+      if (allBox) { allBox.checked = !!shown.length && here === shown.length; allBox.indeterminate = here > 0 && here < shown.length; }
+    }
+
+    function tick(id: number, range: boolean) {
+      if (!shown.includes(id)) return;
+      const on = !ticked.has(id);
+      const from = range && lastTicked !== null ? shown.indexOf(lastTicked) : -1;
+      const to = shown.indexOf(id);
+      // Shift ticks everything between the last one and this one.
+      const ids = from < 0 ? [id] : shown.slice(Math.min(from, to), Math.max(from, to) + 1);
+      for (const x of ids) if (on || from >= 0) ticked.add(x); else ticked.delete(x);
+      lastTicked = id;
+      showTicks();
+    }
+
+    function tickAll(on: boolean) {
+      for (const id of shown) if (on) ticked.add(id); else ticked.delete(id);
+      showTicks();
+    }
+
+    $("coll-select").addEventListener("click", () => {
+      selecting = !selecting;
+      ticked.clear();
+      lastTicked = null;
+      render();
+    });
+    $("coll-tick-all").addEventListener("click", () => tickAll(true));
+    $("coll-tick-none").addEventListener("click", () => { ticked.clear(); showTicks(); });
+    $("coll-head").addEventListener("click", (e) => {
+      if ((e.target as HTMLElement).id !== "coll-box-all") return;
+      e.stopPropagation();
+      tickAll((e.target as HTMLInputElement).checked);
+    });
+    $("coll-bar").addEventListener("click", (e) => {
+      const mode = (e.target as HTMLElement).closest<HTMLElement>("[data-several]")?.dataset.several;
+      if (!mode) return;
+      const discs = sorted(inStatus.filter((i) => ticked.has(i.id)))
+        .map((i) => ({ id: i.id, title: i.title, format: i.format, films: i.is_set ? kids(i).length : 0 }));
+      window.dispatchEvent(new CustomEvent("edit-several:open", { detail: { mode, discs } }));
+    });
+    window.addEventListener("edit-several:done", async () => {
+      ticked.clear();
+      lastTicked = null;
+      const res = await fetch("/api/proxy/physical/items").catch(() => null);
+      if (!res?.ok) return location.reload();
+      all.splice(0, all.length, ...(await res.json()).items);
+      kids = prepareSets(all);
+      inStatus = shelf();
+      render();
+      for (const key of ["owned", "wishlist"]) {
+        const badge = document.querySelector(`[data-tab="${key}"] .coll-tab-count`);
+        if (badge) badge.textContent = all.filter((i) => i.status === key && !i.parent_id).length.toLocaleString();
+      }
+      if (state.selected) {
+        const open = all.find((i) => i.id === state.selected);
+        if (open?.status === status) select(state.selected);
+        else { select(null); detail.innerHTML = `<div class="coll-detail-empty">Pick a disc to see its details</div>`; }
+      }
+    });
 
     // ── Detail panel ─────────────────────────────────────────────────────
     const chips = (values?: string[]) => (values?.length ? `<div class="cd-chips">${[...new Set(values)].map((v) => `<span>${esc(v)}</span>`).join("")}</div>` : "");
@@ -548,7 +650,9 @@ const wishlist = items.filter((i) => i.status === "wishlist" && !i.parent_id).le
     });
     const pick = (e: Event) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
-      if (el) select(Number(el.dataset.id));
+      if (!el) return;
+      if (selecting) tick(Number(el.dataset.id), (e as MouseEvent).shiftKey);
+      else select(Number(el.dataset.id));
     };
     grid.addEventListener("click", pick);
     rows.addEventListener("click", (e) => {

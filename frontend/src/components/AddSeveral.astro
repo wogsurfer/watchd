@@ -1,0 +1,226 @@
+---
+// Adding several films at once, from the ones ticked on the Add page: what
+// they share is filled in once, the rest per film. Opened by an
+// "add-several:open" event ({ films }); answers with "add-several:added"
+// ({ tmdbId }) for each one saved. Looks like the quick-add pop-up, whose
+// styles are in QuickDisc.astro.
+---
+
+<dialog id="add-several" class="qd as" aria-labelledby="as-title">
+  <form id="as-form" novalidate>
+    <header class="qd-head">
+      <div class="qd-film">
+        <h2 id="as-title"></h2>
+        <p class="qd-dim" id="as-sub"></p>
+      </div>
+      <button type="button" class="qd-x" data-as-close aria-label="Close">✕</button>
+    </header>
+    <fieldset id="as-fields">
+      <p class="as-head">Same for all</p>
+      <div class="qd-grid">
+        <label>Format<select name="format"></select></label>
+        <label>Store<select name="store"></select></label>
+        <label>Purchase date<input type="date" name="purchase_date" /></label>
+        <label>Location<select name="location"></select></label>
+        <label>Owner<select name="owner"></select></label>
+      </div>
+      <p class="as-head">Each film</p>
+      <div id="as-films"></div>
+    </fieldset>
+    <p class="qd-error" id="as-error" role="alert" hidden></p>
+    <div class="qd-actions" id="as-actions">
+      <button type="submit" class="qd-btn main" id="as-save"></button>
+      <button type="button" class="qd-btn" data-as-close id="as-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<template id="as-film">
+  <section class="as-film">
+    <header>
+      <img alt="" hidden />
+      <div><b></b><p class="qd-dim"></p></div>
+      <button type="button" class="qd-x as-drop">✕</button>
+    </header>
+    <div class="qd-grid">
+      <label>Packaging<select data-f="package"></select></label>
+      <label>Condition<select data-f="condition"></select></label>
+      <label>Seen in cinema<select data-f="seen_in_cinema"></select></label>
+      <label>Audience rating<select data-f="audience_rating"></select></label>
+      <label>Disc release date<input type="date" data-f="disc_release_date" /></label>
+    </div>
+  </section>
+</template>
+
+<style is:global>
+  .qd.as { width: min(680px, calc(100vw - 24px)); }
+  .as fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+  .as fieldset:disabled { opacity: .6; }
+  .as-head { margin-top: 18px; font-weight: 800; font-size: 14px; }
+  .as .qd-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-top: 10px; gap: 10px; }
+  .as-film { margin-top: 12px; padding: 14px; border-radius: 14px; border: 1px solid var(--line-mid); }
+  .as-film.failed { border-color: #f87171; }
+  .as-film header { display: flex; align-items: center; gap: 12px; }
+  .as-film header img { width: 34px; aspect-ratio: 2 / 3; border-radius: 5px; object-fit: cover; }
+  .as-film header div { flex: 1; min-width: 0; }
+  .as-film header b { font-weight: 800; }
+</style>
+
+<script>
+  import { CINEMA, count, fillSelect, quickOptions, sameDisc, today, type QuickOptions, type Wish } from "../lib/collection/discForm";
+
+  interface Film { tmdbId: number; title: string; year?: string | null; cover?: string | null; barcode?: string }
+  interface Row { film: Film; el: HTMLElement; wishes: Wish[]; touched: Set<string> }
+
+  const dialog = document.getElementById("add-several") as HTMLDialogElement;
+  const form = document.getElementById("as-form") as HTMLFormElement;
+  const $ = (id: string) => document.getElementById(id)!;
+  const save = $("as-save") as HTMLButtonElement;
+  const fields = $("as-fields") as HTMLFieldSetElement;
+  const shared = (key: string) => form.elements.namedItem(key) as HTMLSelectElement;
+  const own = (row: Row, key: string) => row.el.querySelector<HTMLSelectElement>(`[data-f="${key}"]`)!;
+  const OWN = ["package", "condition", "seen_in_cinema", "audience_rating", "disc_release_date"];
+  let rows: Row[] = [];
+  let options: QuickOptions | null = null;
+  let saving = false;
+  // Over every try, when some have to be added again.
+  let added = 0;
+  let moved = 0;
+  let run = 0;
+
+  const showError = (msg: string) => { $("as-error").textContent = msg; $("as-error").hidden = !msg; };
+
+  function title() {
+    $("as-title").textContent = save.textContent = `Add ${count(rows.length, "film")}`;
+  }
+
+  // A film's own fields start from the disc on your wish list when that's the
+  // one being added, else from your usual ones. What you've set stays.
+  function start(row: Row) {
+    const wish = row.wishes.find((w) => sameDisc(w, shared("format").value, row.film.barcode));
+    const from: Record<string, string | null | undefined> = {
+      package: wish ? wish.package : options!.values.package[0],
+      condition: (wish?.condition as string | null) || options!.defaults.condition,
+      seen_in_cinema: wish?.seen_in_cinema,
+      audience_rating: wish?.audience_rating,
+      disc_release_date: wish?.disc_release_date,
+    };
+    for (const key of OWN) if (!row.touched.has(key)) own(row, key).value = from[key] ?? "";
+    const listed = row.wishes[0];
+    row.el.querySelector(".qd-dim")!.textContent = [
+      row.film.year,
+      row.film.barcode && `Barcode ${row.film.barcode}`,
+      wish ? "Moves from your wish list" : listed && `Your wish list has a different disc${listed.format ? ` (${listed.format})` : ""}, which stays there`,
+    ].filter(Boolean).join(" · ");
+  }
+
+  async function open(films: Film[]) {
+    const mine = ++run;
+    form.reset();
+    showError("");
+    rows = [];
+    added = moved = 0;
+    $("as-films").replaceChildren();
+    $("as-title").textContent = `Add ${count(films.length, "film")}`;
+    $("as-sub").textContent = "Fill in what you can. The rest can be added later.";
+    save.textContent = `Add ${count(films.length, "film")}`;
+    $("as-actions").hidden = fields.hidden = false;
+    save.hidden = false;
+    $("as-cancel").textContent = "Cancel";
+    save.disabled = true;
+    fields.disabled = false;
+    dialog.showModal();
+    try {
+      const loaded = await quickOptions(films.map((f) => f.tmdbId));
+      if (mine !== run) return;
+      options = loaded;
+      const { values, defaults, wishes } = loaded;
+      for (const key of ["format", "store", "location", "owner"]) fillSelect(shared(key), key, values[key], defaults[key]);
+      shared("purchase_date").value = defaults.purchase_date ?? today();
+      rows = films.map((film) => {
+        const el = (($("as-film") as HTMLTemplateElement).content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+        const row: Row = { film, el, wishes: wishes.filter((w) => w.tmdb_id === film.tmdbId), touched: new Set() };
+        el.querySelector("b")!.textContent = film.title;
+        const img = el.querySelector("img")!;
+        if (film.cover) { img.src = film.cover; img.hidden = false; }
+        for (const key of OWN) if (key !== "disc_release_date") fillSelect(own(row, key), key, key === "seen_in_cinema" ? CINEMA : values[key]);
+        el.addEventListener("change", (e) => row.touched.add((e.target as HTMLElement).dataset.f!));
+        const drop = el.querySelector<HTMLButtonElement>(".as-drop")!;
+        drop.setAttribute("aria-label", `Leave out ${film.title}`);
+        drop.addEventListener("click", () => {
+          rows = rows.filter((r) => r !== row);
+          el.remove();
+          if (rows.length) title(); else dialog.close();
+        });
+        start(row);
+        return row;
+      });
+      $("as-films").replaceChildren(...rows.map((r) => r.el));
+      save.disabled = false;
+    } catch {
+      if (mine === run) showError("Couldn't load your options. Close this and try again.");
+    }
+  }
+
+  shared("format").addEventListener("change", () => rows.forEach(start));
+
+  async function add(row: Row): Promise<{ moved: boolean }> {
+    const { film } = row;
+    const of = (key: string) => own(row, key).value || null;
+    const res = await fetch("/api/proxy/physical/items", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: "owned", title: film.title, tmdb_id: film.tmdbId, release_year: Number(film.year) || null,
+        barcode: film.barcode || null, cover_url: film.cover || null,
+        ...Object.fromEntries(["format", "store", "purchase_date", "location", "owner"].map((k) => [k, shared(k).value || null])),
+        package: of("package"), condition: of("condition"), disc_release_date: of("disc_release_date"),
+        specs: { tmdb_kind: "movie", seen_in_cinema: of("seen_in_cinema"), audience_rating: of("audience_rating") },
+      }),
+    });
+    if (!res.ok) throw new Error();
+    return res.json();
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (saving || save.disabled || !rows.length) return;
+    saving = fields.disabled = save.disabled = true;
+    showError("");
+    const total = rows.length;
+    const failed: Row[] = [];
+    // One at a time: each looks its film up on TMDB as it's saved.
+    for (const [n, row] of rows.entries()) {
+      save.textContent = `Adding ${n + 1} of ${total}…`;
+      try {
+        if ((await add(row)).moved) moved++;
+        added++;
+        row.el.remove();
+        window.dispatchEvent(new CustomEvent("add-several:added", { detail: { tmdbId: row.film.tmdbId } }));
+      } catch {
+        failed.push(row);
+      }
+    }
+    saving = fields.disabled = save.disabled = false;
+    rows = failed;
+    rows.forEach((r) => r.el.classList.add("failed"));
+    if (failed.length) {
+      title();
+      showError(`${added ? `${count(added, "film")} added. ` : ""}Couldn't add the ${failed.length === 1 ? "one" : `${failed.length}`} still shown. Try again.`);
+      return;
+    }
+    $("as-title").textContent = `${count(added, "film")} added`;
+    $("as-sub").textContent = moved ? `${moved === added ? "Moved" : `${moved} moved`} from your wish list.` : "They're in your collection.";
+    fields.hidden = save.hidden = true;
+    $("as-cancel").textContent = "Done";
+    $("as-cancel").focus();
+  });
+
+  // Not while saving: closing wouldn't stop it.
+  dialog.addEventListener("cancel", (e) => { if (saving) e.preventDefault(); });
+  dialog.addEventListener("click", (e) => {
+    if (!saving && (e.target === dialog || (e.target as HTMLElement).closest("[data-as-close]"))) dialog.close();
+  });
+  dialog.addEventListener("close", () => { run++; });
+  window.addEventListener("add-several:open", (e) => open((e as CustomEvent<{ films: Film[] }>).detail.films));
+</script>

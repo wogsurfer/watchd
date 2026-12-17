@@ -258,3 +258,26 @@ html.light .coll-card-title { color: #18181b; }
 
 /* Light theme: the selected folder sits on a pale red tint. */
 html.light #coll-folder-list button.active { color: #b91c1c; }
+
+/* Ticking several discs (the Select button). */
+.coll-select-btn[aria-pressed="true"] { background: #e50914; border-color: #e50914; color: #fff; }
+.coll-tick { position: absolute; top: 8px; left: 8px; z-index: 2; display: none; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: rgba(0, 0, 0, .7); border: 2px solid #fff; color: transparent; font-size: 14px; font-weight: 900; line-height: 1; }
+.coll.selecting .coll-tick { display: grid; }
+.coll.selecting .coll-new { display: none; }
+.coll-card.ticked .coll-cover { border-color: #e50914; box-shadow: 0 0 0 2px #e50914; }
+.coll-card.ticked .coll-tick { background: #e50914; border-color: #e50914; color: #fff; }
+.coll-list input.coll-box { width: 17px; height: 17px; margin: 0 10px 0 0; vertical-align: middle; accent-color: #e50914; cursor: pointer; }
+.coll.selecting .coll-list tbody tr { user-select: none; }
+.coll.selecting .coll-list tr.kid { cursor: default; }
+.coll-list tr.ticked td, .coll-list tbody tr.ticked:hover td { background: color-mix(in srgb, #e50914 16%, var(--surface-raised)); }
+.coll.selecting { padding-bottom: 96px; }
+.coll-bar { position: fixed; left: 50%; bottom: 20px; z-index: 45; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 12px 10px 18px; border-radius: 16px; background: var(--surface-hover); border: 1px solid var(--line-strong); box-shadow: 0 16px 40px rgba(0, 0, 0, .5); color: var(--color-zinc-100); font-size: 13px; }
+.coll-bar[hidden] { display: none; }
+.coll-bar b { margin-right: 8px; font-weight: 800; }
+.coll-bar b span { color: #a1a1aa; font-weight: 600; }
+.coll-bar button { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-strong); font-weight: 800; }
+.coll-bar button.main { background: #e50914; border-color: #e50914; color: #fff; }
+.coll-bar button.danger { color: #f87171; }
+.coll-bar button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 767px) { .coll-controls { flex-wrap: wrap; } .coll-bar { bottom: calc(72px + env(safe-area-inset-bottom)); width: calc(100vw - 24px); padding: 12px; } .coll-bar b { width: 100%; } .coll.selecting { padding-bottom: 190px; } }
+html.light .coll-bar button.danger { color: #dc2626; }

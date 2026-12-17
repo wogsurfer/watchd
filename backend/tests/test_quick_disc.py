@@ -2,7 +2,7 @@ import unittest
 from collections import Counter
 
 from models.physical import PhysicalItem
-from routers.physical import ItemFields, by_use, over_wish, same_disc
+from routers.physical import ItemFields, by_use, change_release, over_wish, same_disc
 
 
 class QuickDiscOptionsTests(unittest.TestCase):
@@ -32,6 +32,14 @@ class WishMoveTests(unittest.TestCase):
                             specs={"audio": None, "seen_in_cinema": "No"})
         kept = over_wish(fields, self.wish(release_year=1995, cover_front="item-1-front.jpg"))
         self.assertEqual(kept.model_dump(exclude_unset=True), {"store": "eBay", "specs": {"seen_in_cinema": "No"}})
+
+
+class ChangeSeveralTests(unittest.TestCase):
+    def test_only_the_given_details_change(self):
+        disc = PhysicalItem(title="Heat", format="Blu-ray", store="eBay", specs={"audio": ["Atmos"], "audience_rating": "MPAAR"})
+        change_release(disc, {"store": "HMV", "seen_in_cinema": "No", "status": "wishlist"})
+        self.assertEqual((disc.title, disc.format, disc.store, disc.status), ("Heat", "Blu-ray", "HMV", None))
+        self.assertEqual(disc.specs, {"audio": ["Atmos"], "audience_rating": "MPAAR", "seen_in_cinema": "No"})
 
 
 if __name__ == "__main__":
