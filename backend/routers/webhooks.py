@@ -23,6 +23,7 @@ from models.playback_session import PlaybackSession
 from models.playback_progress import PlaybackProgress
 from models.library_selections import PlexLibrarySelection, JellyfinLibrarySelection, EmbyLibrarySelection
 from core.enrichment import enrich_media
+from core.episode_match import settle_episode
 from core import tmdb
 from core import trakt as trakt_client
 from core import simkl as simkl_client
@@ -465,6 +466,8 @@ def parse_jellyfin_payload(payload: dict) -> dict | None:
             "media_type": "movie" if item_type == "Movie" else "episode",
             "tmdb_id": provider_ids.get("Tmdb"),
             "series_tmdb_id": None,
+            "provider_ids": provider_ids,
+            "series_id": item.get("SeriesId"),
             "series_name": item.get("SeriesName"),
             "season_number": item.get("ParentIndexNumber"),
             "episode_number": item.get("IndexNumber"),
@@ -975,6 +978,8 @@ async def _handle_emby_webhook(request: Request, db: AsyncSession, api_key: str,
     settings = settings_result.scalar_one_or_none()
     tmdb_key = await _get_tmdb_key(db, settings)
 
+    if not await settle_episode(data, tmdb_key):
+        return {"status": "ignored", "reason": "one part of a longer episode"}
     media = await find_or_create_media_jellyfin(data, db, api_key=tmdb_key)
     session_key = f"emby:{user.id}:{data['session_id']}"
 
@@ -1109,6 +1114,8 @@ async def _handle_jellyfin_scrobble_webhook(
     settings = settings_result.scalar_one_or_none()
     tmdb_key = await _get_tmdb_key(db, settings)
 
+    if not await settle_episode(data, tmdb_key):
+        return {"status": "ignored", "reason": "one part of a longer episode"}
     media = await find_or_create_media_jellyfin(data, db, api_key=tmdb_key)
     session_key = f"{source}:scrobble:{user.id}:{data['session_id']}"
 
