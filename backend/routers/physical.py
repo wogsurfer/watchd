@@ -571,14 +571,60 @@ async def reorder_set(
     return {"ok": True}
 
 
+async def _film_wishes(db: AsyncSession, user_id: int, tmdb_id: int) -> list[PhysicalItem]:
+    """The user's wish list entries for a film (not ones inside a set)."""
+    rows = (await db.execute(
+        select(PhysicalItem).where(
+            PhysicalItem.user_id == user_id, PhysicalItem.status == "wishlist", PhysicalItem.tmdb_id == tmdb_id,
+            PhysicalItem.parent_id.is_(None), PhysicalItem.is_set.is_(False), PhysicalItem.is_tv.is_(False),
+        ).order_by(PhysicalItem.id)
+    )).scalars().all()
+    return [w for w in rows if (w.specs or {}).get("tmdb_kind") != "tv"]
+
+
+def same_disc(wish: PhysicalItem, format: str | None, barcode: str | None) -> bool:
+    """Whether a disc being added is the one wished for. Another format or
+    barcode is another disc, so the wish's details wouldn't fit it."""
+    bare = lambda code: (code or "").strip().lstrip("0")
+    if format and wish.format and format.strip().lower() != wish.format.strip().lower():
+        return False
+    return not (bare(barcode) and bare(wish.barcode) and bare(barcode) != bare(wish.barcode))
+
+
+def over_wish(fields: ItemFields, wish: PhysicalItem) -> ItemFields:
+    """What to change on a wish list entry that's been bought: only what was
+    filled in, keeping the film's own details and cover."""
+    blank = lambda v: v is None or v is False or v in ("", [], {})
+    data = {k: v for k, v in fields.model_dump(exclude_unset=True).items() if not blank(v)}
+    data["specs"] = {k: v for k, v in (data.get("specs") or {}).items() if not blank(v)}
+    data.pop("title", None)
+    if wish.release_year:
+        data.pop("release_year", None)
+    if wish.cover_front:
+        data.pop("cover_url", None)
+    return ItemFields(**data)
+
+
 @router.post("/items")
 async def create_item(
     fields: ItemFields,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    item = PhysicalItem(user_id=current_user.id, title=fields.title or "", status=fields.status or "owned", specs={}, tags=[])
-    db.add(item)
+    # A film bought off the wish list: its entry moves into the collection.
+    wishes = []
+    if (fields.status or "owned") == "owned" and fields.tmdb_id and not (fields.is_tv or fields.is_set or fields.in_set) \
+            and (fields.specs or {}).get("tmdb_kind") != "tv":
+        wishes = await _film_wishes(db, current_user.id, fields.tmdb_id)
+    item = next((w for w in wishes if same_disc(w, fields.format, fields.barcode)), None)
+    moved = item is not None
+    if moved:
+        fields = over_wish(fields, item)
+        item.status = "owned"
+        item.date_added = await db.scalar(select(func.localtimestamp()))
+    else:
+        item = PhysicalItem(user_id=current_user.id, title=fields.title or "", status=fields.status or "owned", specs={}, tags=[])
+        db.add(item)
     await _apply(db, current_user.id, item, fields)
     api_key = await get_user_tmdb_key(db, current_user.id)
     if not item.is_set:
@@ -594,7 +640,8 @@ async def create_item(
                 pass
     await rebuild_collection_mirror(db, current_user.id)
     await db.commit()
-    return {"id": item.id}
+    left = next((w for w in wishes if w is not item), None)
+    return {"id": item.id, "moved": moved, "still_wished": (left.format or "Another disc") if left else None}
 
 
 @router.patch("/items/{item_id}")
@@ -998,12 +1045,14 @@ def by_use(counts: Counter) -> list[str]:
 
 @router.get("/quick-options")
 async def quick_options(
+    tmdb_id: int | None = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """The values offered by the quick-add pop-up, and what it starts with:
     the usual condition, location and owner, the last disc's format and,
-    while adding several in one go, its store and purchase date."""
+    while adding several in one go, its store and purchase date. With
+    `tmdb_id`, also the film's wish list entries."""
     counts = await _pick_counts(db, current_user.id)
     values = {field: by_use(counts[field]) for field in _QUICK_FIELDS}
     usual = lambda field: next((v for v in values[field] if counts[field][v]), None)
@@ -1022,7 +1071,13 @@ async def quick_options(
         "owner": usual("owner"),
         "store": last.store if last and last.recent else None,
         "purchase_date": last.purchase_date if last and last.recent else None,
-    }}
+    }, "wishes": [
+        {
+            **{k: getattr(w, k) for k in ("format", "barcode", "package", "condition", "store", "location", "owner", "disc_release_date")},
+            **{k: (w.specs or {}).get(k) for k in ("audience_rating", "seen_in_cinema")},
+        }
+        for w in (await _film_wishes(db, current_user.id, tmdb_id) if tmdb_id else [])
+    ]}
 
 
 @router.get("/picklists")

@@ -17,6 +17,7 @@
       <button type="button" class="qd-x" data-qd-close aria-label="Close">✕</button>
     </header>
 
+    <p class="qd-wish" id="qd-wish" hidden></p>
     <div id="qd-fields">
       {[
         { key: "format", label: "Format" },
@@ -53,7 +54,7 @@
 
 <script>
   interface QuickDisc { tmdbId: number; title?: string; year?: string | null; cover?: string | null; barcode?: string; format?: string }
-  interface QuickOptions { values: Record<string, string[]>; defaults: Record<string, string | null> }
+  interface QuickOptions { values: Record<string, string[]>; defaults: Record<string, string | null>; wishes: Record<string, string | null>[] }
 
   const dialog = document.getElementById("quick-disc") as HTMLDialogElement;
   const form = document.getElementById("qd-form") as HTMLFormElement;
@@ -65,6 +66,7 @@
   const BOARDS = /^(MPAA|BBFC|AOFLC|CMPRS|FSK|IFR)(.+)$/;
   let film: QuickDisc | null = null;
   let opened = 0;
+  let wished: Record<string, string | null> | undefined;
 
   const showError = (msg: string) => { $("qd-error").textContent = msg; $("qd-error").hidden = !msg; };
 
@@ -110,6 +112,15 @@
     const on = chip.getAttribute("aria-pressed") !== "true";
     chip.parentElement!.querySelectorAll(".qd-chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
     chip.setAttribute("aria-pressed", String(on));
+    // Another format than the one wished for: its packaging and release date
+    // aren't this disc's.
+    if (wished?.format && chip.parentElement!.dataset.chips === "format" && on && chip.value !== wished.format) {
+      const release = form.elements.namedItem("disc_release_date") as HTMLInputElement;
+      if (release.value === wished.disc_release_date) release.value = "";
+      form.querySelectorAll<HTMLButtonElement>('[data-chips="package"] .qd-chip').forEach((c) => {
+        if (c.value === wished!.package) c.setAttribute("aria-pressed", "false");
+      });
+    }
   });
 
   function picks(): Record<string, string> {
@@ -129,8 +140,10 @@
   async function open(detail: QuickDisc) {
     const run = ++opened;
     film = { ...detail };
+    wished = undefined;
     form.reset();
     showError("");
+    $("qd-wish").hidden = true;
     $("qd-fields").hidden = $("qd-actions").hidden = false;
     $("qd-done").hidden = true;
     saveBtn.disabled = true;
@@ -144,7 +157,7 @@
         return res.json();
       };
       const [options, found] = await Promise.all([
-        get("quick-options") as Promise<QuickOptions>,
+        get(`quick-options?tmdb_id=${film.tmdbId}`) as Promise<QuickOptions>,
         film.title ? null : get(`lookup?tmdb_id=${film.tmdbId}&kind=movie`),
       ]);
       if (run !== opened) return;
@@ -153,16 +166,29 @@
         film = { ...film, title: r.title, year: r.year, cover: r.poster?.replace("/w185/", "/w500/") };
         showFilm();
       }
-      const { values, defaults } = options;
+      const { values, wishes } = options;
+      // On the wish list: start from the disc wished for, unless the one
+      // being added is already known to be another.
+      const bare = (code?: string | null) => (code ?? "").replace(/^0+/, "");
+      const wish = wishes.find((w) => (!film!.format || !w.format || w.format === film!.format)
+        && (!film!.barcode || !w.barcode || bare(w.barcode) === bare(film!.barcode)));
+      const defaults = { ...options.defaults, ...Object.fromEntries(Object.entries(wish ?? {}).filter(([, v]) => v)) };
+      wished = wish;
+      const onList = wishes[0];
+      $("qd-wish").hidden = !onList;
+      if (onList) $("qd-wish").textContent = wish
+        ? `On your wish list${wish.format ? ` as ${wish.format}` : ""}. Adding that disc moves it to your collection.`
+        : `Your wish list has a different disc of this${onList.format ? ` (${onList.format})` : ""}. It will stay there.`;
       const format = film.format || defaults.format;
       chips("format", [...new Set([...(format ? [format] : []), ...values.format])], format);
-      chips("package", values.package, null);
+      chips("package", values.package, defaults.package);
       chips("condition", values.condition, defaults.condition);
-      chips("seen_in_cinema", ["Yes", "No", "Not Applicable"], null);
+      chips("seen_in_cinema", ["Yes", "No", "Not Applicable"], defaults.seen_in_cinema);
       for (const key of SELECTS) select(key, values[key], defaults[key]);
       const now = new Date();
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       (form.elements.namedItem("purchase_date") as HTMLInputElement).value = defaults.purchase_date ?? today;
+      (form.elements.namedItem("disc_release_date") as HTMLInputElement).value = defaults.disc_release_date ?? "";
       saveBtn.disabled = false;
     } catch {
       if (run === opened) showError("Couldn't load this film's details. Close this and try again.");
@@ -211,12 +237,15 @@
         body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error();
-      const { id } = await res.json();
+      const { id, moved, still_wished } = await res.json();
       markOwned(adding.tmdbId);
       if (run !== opened) return;
       $("qd-fields").hidden = $("qd-actions").hidden = true;
       $("qd-done").hidden = false;
-      $("qd-sub").textContent = "Added to your collection";
+      $("qd-wish").hidden = true;
+      $("qd-sub").textContent = moved
+        ? "Moved from your wish list to your collection"
+        : `Added to your collection.${still_wished ? ` Your wish list still has ${still_wished === "Another disc" ? "another disc" : `the ${still_wished}`}.` : ""}`;
       ($("qd-rest") as HTMLAnchorElement).href = `/collection/${id}/edit`;
       dialog.querySelector<HTMLButtonElement>("#qd-done button")!.focus();
     } catch {
@@ -258,6 +287,7 @@
   .qd-film h2 { font-size: 18px; font-weight: 800; line-height: 1.25; }
   .qd-dim { color: #a1a1aa; font-size: 12px; }
   .qd-x { align-self: flex-start; width: 34px; height: 34px; border-radius: 999px; background: var(--surface-sunken); border: 1px solid var(--line-mid); cursor: pointer; }
+  .qd-wish { margin-top: 14px; padding: 9px 12px; border-radius: 10px; background: var(--surface-hover); color: var(--color-zinc-300); font-size: 13px; }
   .qd-row { margin-top: 16px; }
   .qd-label, .qd-grid label { color: #a1a1aa; font-size: 12px; font-weight: 700; }
   .qd-label { margin-bottom: 6px; }
