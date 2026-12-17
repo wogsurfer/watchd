@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import logo from "../assets/watchd-icon-red.png";
 import WatchedAtPicker from "../components/WatchedAtPicker.astro";
+import QuickDisc from "../components/QuickDisc.astro";
 import NowWatching from "../components/NowWatching.astro";
 import HolidayFx from "../components/HolidayFx.astro";
 import { getHoliday, holidayStyle } from "../lib/holiday";
@@ -346,6 +347,7 @@ const bottomNavItem = (active: boolean) =>
   </div>
 
   <WatchedAtPicker />
+  <QuickDisc />
 
   <!-- Create list modal -->
   <div id="create-list-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -1762,7 +1764,7 @@ const bottomNavItem = (active: boolean) =>
         } else if (mediaType === 'movie' && tmdbId && inLibrary) {
           window.location.href = `/collection?tmdb=${tmdbId}`;
         } else if (mediaType === 'movie' && tmdbId) {
-          window.location.href = `/collection/add?tmdb=${tmdbId}&kind=movie`;
+          window.dispatchEvent(new CustomEvent('quick-disc:open', { detail: { tmdbId: Number(tmdbId) } }));
         } else if ((mediaType === 'series' || mediaType === 'episode') && (showTmdbId || tmdbId)) {
           window.location.href = `/collection/add?tmdb=${mediaType === 'episode' ? showTmdbId : (showTmdbId || tmdbId)}&kind=tv`;
         } else {

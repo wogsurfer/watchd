@@ -3,7 +3,7 @@ statistics and barcode lookup."""
 
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import httpx
@@ -983,6 +983,46 @@ async def field_options(
     options = {field: sorted(c, key=str.lower) for field, c in counts.items()}
     options["in_set"] = sorted(set(boxes), key=str.lower)
     return options
+
+
+_QUICK_FIELDS = ("format", "package", "condition", "audience_rating", "store", "location", "owner")
+
+
+def by_use(counts: Counter) -> list[str]:
+    """Pick-list values, most used first, without an unused one that only
+    differs from a used one by a trademark sign ("SteelBook")."""
+    plain = lambda v: re.sub(r"[™®]", "", v).strip().lower()
+    used = {plain(v) for v, n in counts.items() if n}
+    return sorted((v for v, n in counts.items() if n or plain(v) not in used), key=lambda v: (-counts[v], v.lower()))
+
+
+@router.get("/quick-options")
+async def quick_options(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The values offered by the quick-add pop-up, and what it starts with:
+    the usual condition, location and owner, the last disc's format and,
+    while adding several in one go, its store and purchase date."""
+    counts = await _pick_counts(db, current_user.id)
+    values = {field: by_use(counts[field]) for field in _QUICK_FIELDS}
+    usual = lambda field: next((v for v in values[field] if counts[field][v]), None)
+    last = (await db.execute(
+        select(
+            PhysicalItem.format, PhysicalItem.store, PhysicalItem.purchase_date,
+            (PhysicalItem.date_added > func.now() - timedelta(hours=12)).label("recent"),
+        )
+        .where(PhysicalItem.user_id == current_user.id, PhysicalItem.status == "owned", PhysicalItem.parent_id.is_(None))
+        .order_by(PhysicalItem.date_added.desc(), PhysicalItem.id.desc()).limit(1)
+    )).first()
+    return {"values": values, "defaults": {
+        "format": last.format if last else None,
+        "condition": usual("condition"),
+        "location": usual("location"),
+        "owner": usual("owner"),
+        "store": last.store if last and last.recent else None,
+        "purchase_date": last.purchase_date if last and last.recent else None,
+    }}
 
 
 @router.get("/picklists")

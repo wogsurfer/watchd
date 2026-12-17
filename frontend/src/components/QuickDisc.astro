@@ -1,0 +1,279 @@
+---
+// The pop-up for adding a film to the physical collection with just the
+// basics; everything else can be filled in later on the full form. Opened by
+// a "quick-disc:open" event (a film card's collection button, or a result on
+// the Add page) whose detail is a QuickDisc.
+---
+
+<dialog id="quick-disc" class="qd" aria-labelledby="qd-title">
+  <form id="qd-form" novalidate>
+    <header class="qd-head">
+      <img id="qd-cover" alt="" hidden />
+      <div class="qd-film">
+        <p class="qd-dim">Add to collection</p>
+        <h2 id="qd-title"></h2>
+        <p class="qd-dim" id="qd-sub"></p>
+      </div>
+      <button type="button" class="qd-x" data-qd-close aria-label="Close">✕</button>
+    </header>
+
+    <div id="qd-fields">
+      {[
+        { key: "format", label: "Format" },
+        { key: "package", label: "Packaging" },
+        { key: "condition", label: "Condition" },
+        { key: "seen_in_cinema", label: "Seen in cinema" },
+      ].map((f) => (
+        <div class="qd-row" role="group" aria-label={f.label}>
+          <p class="qd-label">{f.label}</p>
+          <div class="qd-chips" data-chips={f.key}></div>
+        </div>
+      ))}
+      <div class="qd-grid">
+        <label>Audience rating<select name="audience_rating"></select></label>
+        <label>Store<select name="store"></select></label>
+        <label>Purchase date<input type="date" name="purchase_date" /></label>
+        <label>Disc release date<input type="date" name="disc_release_date" /></label>
+        <label>Location<select name="location"></select></label>
+        <label>Owner<select name="owner"></select></label>
+      </div>
+    </div>
+
+    <p class="qd-error" id="qd-error" role="alert" hidden></p>
+    <div class="qd-actions" id="qd-actions">
+      <button type="submit" class="qd-btn main" id="qd-save">Add to collection</button>
+      <button type="button" class="qd-btn" id="qd-full">Open full form</button>
+    </div>
+    <div class="qd-actions" id="qd-done" hidden>
+      <button type="button" class="qd-btn main" data-qd-close>Done</button>
+      <a class="qd-btn" id="qd-rest">Add the rest now</a>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  interface QuickDisc { tmdbId: number; title?: string; year?: string | null; cover?: string | null; barcode?: string; format?: string }
+  interface QuickOptions { values: Record<string, string[]>; defaults: Record<string, string | null> }
+
+  const dialog = document.getElementById("quick-disc") as HTMLDialogElement;
+  const form = document.getElementById("qd-form") as HTMLFormElement;
+  const $ = (id: string) => document.getElementById(id)!;
+  const saveBtn = $("qd-save") as HTMLButtonElement;
+  const cover = $("qd-cover") as HTMLImageElement;
+  const CHIPS = ["format", "package", "condition", "seen_in_cinema"];
+  const SELECTS = ["audience_rating", "store", "location", "owner"];
+  const BOARDS = /^(MPAA|BBFC|AOFLC|CMPRS|FSK|IFR)(.+)$/;
+  let film: QuickDisc | null = null;
+  let opened = 0;
+
+  const showError = (msg: string) => { $("qd-error").textContent = msg; $("qd-error").hidden = !msg; };
+
+  function chips(key: string, values: string[], on: string | null | undefined) {
+    const box = form.querySelector<HTMLElement>(`[data-chips="${key}"]`)!;
+    box.replaceChildren(...values.map((value) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "qd-chip";
+      b.textContent = b.value = value;
+      b.setAttribute("aria-pressed", String(value === on));
+      return b;
+    }));
+  }
+
+  function select(key: string, values: string[], on: string | null | undefined) {
+    const el = form.elements.namedItem(key) as HTMLSelectElement;
+    el.replaceChildren(new Option("Choose", ""));
+    if (key !== "audience_rating") el.append(...values.map((v) => new Option(v, v)));
+    else {
+      // Stored run together with the ratings board ("MPAAPG-13").
+      const groups = new Map<string, HTMLOptionElement[]>();
+      for (const v of values) {
+        const m = BOARDS.exec(v);
+        const board = m && ["MPAA", "BBFC", "AOFLC"].includes(m[1]) ? m[1] : "Others";
+        groups.set(board, [...(groups.get(board) ?? []), new Option(m ? `${m[1]} ${m[2]}` : v, v)]);
+      }
+      for (const board of ["MPAA", "BBFC", "AOFLC", "Others"]) {
+        if (!groups.has(board)) continue;
+        const g = document.createElement("optgroup");
+        g.label = board;
+        g.append(...groups.get(board)!);
+        el.append(g);
+      }
+    }
+    el.value = on ?? "";
+  }
+
+  form.addEventListener("click", (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLButtonElement>(".qd-chip");
+    if (!chip) return;
+    // Pressing the picked one again clears it.
+    const on = chip.getAttribute("aria-pressed") !== "true";
+    chip.parentElement!.querySelectorAll(".qd-chip").forEach((c) => c.setAttribute("aria-pressed", "false"));
+    chip.setAttribute("aria-pressed", String(on));
+  });
+
+  function picks(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const key of CHIPS) out[key] = form.querySelector<HTMLButtonElement>(`[data-chips="${key}"] [aria-pressed="true"]`)?.value ?? "";
+    for (const key of [...SELECTS, "purchase_date", "disc_release_date"]) out[key] = (form.elements.namedItem(key) as HTMLInputElement).value;
+    return out;
+  }
+
+  function showFilm() {
+    $("qd-title").textContent = film?.title ?? "Loading…";
+    $("qd-sub").textContent = [film?.year, film?.barcode && `Barcode ${film.barcode}`].filter(Boolean).join(" · ");
+    cover.hidden = !film?.cover;
+    if (film?.cover) cover.src = film.cover;
+  }
+
+  async function open(detail: QuickDisc) {
+    const run = ++opened;
+    film = { ...detail };
+    form.reset();
+    showError("");
+    $("qd-fields").hidden = $("qd-actions").hidden = false;
+    $("qd-done").hidden = true;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Add to collection";
+    showFilm();
+    if (!dialog.open) dialog.showModal();
+    try {
+      const get = async (path: string) => {
+        const res = await fetch(`/api/proxy/physical/${path}`);
+        if (!res.ok) throw new Error();
+        return res.json();
+      };
+      const [options, found] = await Promise.all([
+        get("quick-options") as Promise<QuickOptions>,
+        film.title ? null : get(`lookup?tmdb_id=${film.tmdbId}&kind=movie`),
+      ]);
+      if (run !== opened) return;
+      if (found) {
+        const r = found.results[0];
+        film = { ...film, title: r.title, year: r.year, cover: r.poster?.replace("/w185/", "/w500/") };
+        showFilm();
+      }
+      const { values, defaults } = options;
+      const format = film.format || defaults.format;
+      chips("format", [...new Set([...(format ? [format] : []), ...values.format])], format);
+      chips("package", values.package, null);
+      chips("condition", values.condition, defaults.condition);
+      chips("seen_in_cinema", ["Yes", "No", "Not Applicable"], null);
+      for (const key of SELECTS) select(key, values[key], defaults[key]);
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      (form.elements.namedItem("purchase_date") as HTMLInputElement).value = defaults.purchase_date ?? today;
+      saveBtn.disabled = false;
+    } catch {
+      if (run === opened) showError("Couldn't load this film's details. Close this and try again.");
+    }
+  }
+
+  // Every card of the film on the page now shows it as owned.
+  function markOwned(tmdbId: number) {
+    document.querySelectorAll<HTMLElement>(`[data-card][data-media-type="movie"][data-tmdb-id="${tmdbId}"] [data-action="collected"]`).forEach((b) => {
+      b.dataset.inLibrary = "true";
+      b.dataset.collectionPct = "100";
+      b.dataset.state = "active";
+      b.title = "In your collection";
+      if (b.hasAttribute("aria-label")) b.setAttribute("aria-label", b.title);
+      const plain = ["bg-black", "bg-zinc-800", "text-zinc-400", "text-zinc-500"].filter((c) => b.classList.contains(c));
+      if (plain.length) {
+        b.classList.remove(...plain);
+        b.classList.add("bg-purple-500/20", "text-purple-400");
+      }
+    });
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!film?.title || saveBtn.disabled) return;
+    const run = opened;
+    const adding = film;
+    showError("");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Adding…";
+    const { seen_in_cinema, audience_rating, ...columns } = picks();
+    const body: Record<string, unknown> = {
+      status: "owned",
+      title: adding.title,
+      tmdb_id: adding.tmdbId,
+      release_year: Number(adding.year) || null,
+      barcode: adding.barcode || null,
+      cover_url: adding.cover || null,
+      specs: { tmdb_kind: "movie", seen_in_cinema: seen_in_cinema || null, audience_rating: audience_rating || null },
+    };
+    for (const [key, value] of Object.entries(columns)) body[key] = value || null;
+    try {
+      const res = await fetch("/api/proxy/physical/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error();
+      const { id } = await res.json();
+      markOwned(adding.tmdbId);
+      if (run !== opened) return;
+      $("qd-fields").hidden = $("qd-actions").hidden = true;
+      $("qd-done").hidden = false;
+      $("qd-sub").textContent = "Added to your collection";
+      ($("qd-rest") as HTMLAnchorElement).href = `/collection/${id}/edit`;
+      dialog.querySelector<HTMLButtonElement>("#qd-done button")!.focus();
+    } catch {
+      if (run !== opened) return;
+      showError("Couldn't save it. Try again.");
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Add to collection";
+    }
+  });
+
+  // The full form, with what's picked so far.
+  $("qd-full").addEventListener("click", () => {
+    if (!film) return;
+    if (!film.title) { location.href = `/collection/add?tmdb=${film.tmdbId}&kind=movie`; return; }
+    const params = new URLSearchParams({ title: film.title, tmdb: String(film.tmdbId), kind: "movie" });
+    if (film.year) params.set("year", film.year);
+    if (film.cover) params.set("cover", film.cover);
+    if (film.barcode) params.set("barcode", film.barcode);
+    for (const [key, value] of Object.entries(picks())) if (value) params.set(key, value);
+    location.href = `/collection/add?${params}`;
+  });
+
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog || (e.target as HTMLElement).closest("[data-qd-close]")) dialog.close();
+  });
+  dialog.addEventListener("close", () => { opened++; });
+  window.addEventListener("quick-disc:open", (e) => open((e as CustomEvent<QuickDisc>).detail));
+</script>
+
+<style is:global>
+  .qd { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--line-mid); border-radius: 18px; background: var(--surface-raised); color: var(--color-zinc-100); font-size: 14px; color-scheme: dark; }
+  html.light .qd { color-scheme: light; }
+  .qd::backdrop { background: rgba(0, 0, 0, 0.7); }
+  .qd form { padding: 20px; }
+  .qd [hidden] { display: none !important; }
+  .qd-head { display: flex; align-items: center; gap: 14px; }
+  .qd-head img { flex: none; width: 48px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; background: var(--surface-strong); }
+  .qd-film { flex: 1; min-width: 0; }
+  .qd-film h2 { font-size: 18px; font-weight: 800; line-height: 1.25; }
+  .qd-dim { color: #a1a1aa; font-size: 12px; }
+  .qd-x { align-self: flex-start; width: 34px; height: 34px; border-radius: 999px; background: var(--surface-sunken); border: 1px solid var(--line-mid); cursor: pointer; }
+  .qd-row { margin-top: 16px; }
+  .qd-label, .qd-grid label { color: #a1a1aa; font-size: 12px; font-weight: 700; }
+  .qd-label { margin-bottom: 6px; }
+  .qd-chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; }
+  .qd-chip { padding: 7px 13px; border-radius: 999px; background: var(--surface-sunken); border: 1px solid var(--line-mid); color: var(--color-zinc-300); font-size: 13px; cursor: pointer; }
+  .qd-chip:hover { border-color: #e50914; }
+  .qd-chip[aria-pressed="true"] { background: #e50914; border-color: #e50914; color: #fff; font-weight: 700; }
+  .qd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 16px; }
+  .qd-grid label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .qd-grid input, .qd-grid select { width: 100%; height: 40px; padding: 0 11px; border-radius: 10px; background: var(--surface-sunken); border: 1px solid var(--line-mid); color: var(--color-zinc-100); font-size: 14px; font-weight: 400; }
+  .qd-grid :is(input, select):focus { outline: none; border-color: #e50914; }
+  .qd-error { margin-top: 14px; color: #f87171; }
+  .qd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .qd-btn { padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line-strong); font-weight: 800; cursor: pointer; }
+  .qd-btn.main { background: #e50914; border-color: #e50914; color: #fff; }
+  .qd-btn:disabled { opacity: 0.55; cursor: default; }
+  .qd :is(.qd-btn, .qd-chip, .qd-x):focus-visible { outline: 2px solid var(--color-zinc-100); outline-offset: 2px; }
+  @media (max-width: 480px) { .qd-grid { grid-template-columns: 1fr; } }
+</style>

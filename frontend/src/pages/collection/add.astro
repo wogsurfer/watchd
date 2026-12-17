@@ -45,7 +45,19 @@ const prefill = picked
       barcode: p.get("barcode") ?? undefined,
       status: p.get("status") === "wishlist" ? "wishlist" : "owned",
       format: p.get("format") ?? undefined,
-      specs: newSet ? {} : { tmdb_kind: kind },
+      // Picked in the quick-add pop-up before opening the full form.
+      package: p.get("package") ?? undefined,
+      condition: p.get("condition") ?? undefined,
+      store: p.get("store") ?? undefined,
+      location: p.get("location") ?? undefined,
+      owner: p.get("owner") ?? undefined,
+      purchase_date: p.get("purchase_date") ?? undefined,
+      disc_release_date: p.get("disc_release_date") ?? undefined,
+      specs: newSet ? {} : {
+        tmdb_kind: kind,
+        audience_rating: p.get("audience_rating") ?? undefined,
+        seen_in_cinema: p.get("seen_in_cinema") ?? undefined,
+      },
       is_set: newSet,
       in_set: inSet,
     }
@@ -117,12 +129,25 @@ const coverUrl = p.get("cover");
         const link = new URLSearchParams({ title: r.title, tmdb: String(r.tmdb_id), kind: r.kind, ...(r.year ? { year: r.year } : {}), ...(barcode && !intoSet ? { barcode } : {}), ...(fmt && !intoSet ? { format: fmt } : {}), ...(intoSet ? { set: intoSet } : {}) });
         const cover = productImage || (r.poster ? r.poster.replace("/w185/", "/w500/") : "");
         if (cover) link.set("cover", cover);
-        return `<a class="add-result" href="/collection/add?${link}">
+        return `<a class="add-result" ${r.kind === "movie" && !intoSet ? "data-quick" : ""} href="/collection/add?${link}">
           ${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" />` : `<span class="add-noposter"></span>`}
           <span><b>${esc(r.title)}</b><i>${[r.year, r.kind === "tv" ? "TV series" : "Film"].filter(Boolean).map(esc).join(" · ")}</i></span>
         </a>`;
       }).join("");
     }
+
+    // A film opens the quick-add pop-up; a series, or a film going into a
+    // set, goes to the full form.
+    results.addEventListener("click", (e) => {
+      const link = (e.target as HTMLElement).closest<HTMLAnchorElement>("a[data-quick]");
+      if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      const q = new URL(link.href).searchParams;
+      window.dispatchEvent(new CustomEvent("quick-disc:open", { detail: {
+        tmdbId: Number(q.get("tmdb")), title: q.get("title"), year: q.get("year"), cover: q.get("cover"),
+        barcode: q.get("barcode") ?? undefined, format: q.get("format") ?? undefined,
+      } }));
+    });
 
     form.addEventListener("submit", (e) => {
       e.preventDefault();
