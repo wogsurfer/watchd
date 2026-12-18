@@ -63,6 +63,15 @@ backup() {
     fi
     encrypt_old
 
+    # After the PC starts, the database can still be starting up: give it a
+    # few minutes before calling the backup failed.
+    tries=0
+    until pg_isready -q; do
+        tries=$((tries + 1))
+        [ "$tries" -ge 36 ] && break
+        sleep 5
+    done
+
     # Written under a temporary name so a half-written dump never looks complete.
     set -o pipefail
     if pg_dump -Fc | encrypt -out "/out/database/watchd-$stamp.dump.enc.part"; then
@@ -171,9 +180,14 @@ if [ "${1:-}" = test ]; then
     exit $?
 fi
 
-# One backup straight away, then every night at BACKUP_HOUR; a restore test
-# on the first of each month.
-backup
+# A backup straight away if there isn't one from today yet (the PC was off
+# at BACKUP_HOUR, say), then every night at BACKUP_HOUR; a restore test on
+# the first of each month.
+if [ -f "/out/database/watchd-$(date +%Y-%m-%d).dump.enc" ]; then
+    echo "backup: today's is already done; next at $(printf '%02d' "$BACKUP_HOUR"):00"
+else
+    backup
+fi
 while true; do
     now=$(date +%s)
     next=$(date -d "$(date +%Y-%m-%d) $(printf '%02d' "$BACKUP_HOUR"):00" +%s)
