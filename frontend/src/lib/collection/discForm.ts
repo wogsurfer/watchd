@@ -45,6 +45,8 @@ export function today(now = new Date()): string {
 export const count = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export function fillSelect(el: HTMLSelectElement, key: string, values: string[], on?: string | null, blank = "Choose") {
+  // The server lists the most used first; stores are easier to find by name.
+  if (key === "store") values = [...values].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
   el.replaceChildren(new Option(blank, ""));
   if (key !== "audience_rating") el.append(...values.map((v) => new Option(v, v)));
   else {
