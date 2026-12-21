@@ -688,6 +688,16 @@ def _compute_next_episode(seasons: list[dict], season: int, episode: int) -> tup
         return upcoming["season_number"], 1
     return None
 
+def _resume_point(seasons: list[dict], seen: set[tuple[int, int]], latest: tuple[int, int]) -> tuple[int, int]:
+    """The episode to continue after: the one watched most recently, moved on
+    past any that follow it and were already seen. Someone who watched 1x16
+    and 1x17 early and went back to 1x07 is offered 1x08, and 1x18 after 1x15."""
+    point = latest
+    while (following := _compute_next_episode(seasons, *point)) in seen:
+        point = following
+    return point
+
+
 def _skips_ahead(seasons: list[dict], last: tuple[int, int], stored: tuple[int, int]) -> bool:
     """Whether the next stored episode after `last` comes later than the
     episode TMDB's season list says is next, i.e. episodes in between have
@@ -961,8 +971,8 @@ async def get_next_up(
     include_hidden: bool = Query(False),
 ):
     """Next unwatched episode for each show the user is actively watching."""
-    # Step 1: Find the last watched / significantly-viewed episode per show,
-    # and the most recent watch timestamp per show for final sorting.
+    # Step 1: Find where to continue each show from, and the most recent
+    # watch timestamp per show for final sorting.
     result = await db.execute(
         select(Media.show_id, Media.season_number, Media.episode_number, WatchEvent.watched_at)
         .join(WatchEvent, WatchEvent.media_id == Media.id)
@@ -976,17 +986,38 @@ async def get_next_up(
     )
     rows = result.all()
 
-    # Keep only the furthest episode per show, plus the most recent watch time.
+    # The furthest episode per show, the one watched most recently (specials
+    # aside) and the most recent watch time.
     last_per_show: dict[int, tuple[int, int]] = {}
     last_watched_at: dict[int, object] = {}
+    latest_per_show: dict[int, tuple[datetime, tuple[int, int]]] = {}
+    seen_per_show: dict[int, set[tuple[int, int]]] = {}
     for show_id, season, episode, watched_at in rows:
         if show_id not in last_per_show:
             last_per_show[show_id] = (season, episode)
         if show_id not in last_watched_at or (watched_at and watched_at > last_watched_at[show_id]):
             last_watched_at[show_id] = watched_at
+        if season and episode:
+            seen_per_show.setdefault(show_id, set()).add((season, episode))
+            # Rows run furthest first, so episodes marked at the same moment
+            # count as watched up to the furthest of them.
+            if watched_at and (show_id not in latest_per_show or watched_at > latest_per_show[show_id][0]):
+                latest_per_show[show_id] = (watched_at, (season, episode))
 
     if not last_per_show:
         return {"next_up": []}
+
+    # Watched out of order: continue from the latest episode, not the furthest.
+    went_back = {
+        show_id: latest for show_id, (_, latest) in latest_per_show.items()
+        if latest != last_per_show[show_id]
+    }
+    if went_back:
+        for show_id, data in (await db.execute(
+            select(Show.id, Show.tmdb_data).where(Show.id.in_(went_back))
+        )).all():
+            if seasons := (data or {}).get("seasons"):
+                last_per_show[show_id] = _resume_point(seasons, seen_per_show[show_id], went_back[show_id])
 
     # Search for episodes after the furthest watched position for each show.
     show_filters = [

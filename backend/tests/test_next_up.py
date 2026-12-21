@@ -4,7 +4,7 @@ import unittest
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://test:test@localhost/test")
 
-from routers.history import _compute_next_episode, _skips_ahead
+from routers.history import _compute_next_episode, _resume_point, _skips_ahead
 
 
 class ComputeNextEpisodeTests(unittest.TestCase):
@@ -56,6 +56,23 @@ class SkipsAheadTests(unittest.TestCase):
 
     def test_no_season_list_keeps_the_stored_row(self):
         self.assertFalse(_skips_ahead([], (1, 21), (2, 3)))
+
+
+class ResumePointTests(unittest.TestCase):
+    """Justice League: 1x16 and 1x17 were watched before going back to 1x06."""
+
+    SEASONS = [{"season_number": 1, "episode_count": 24}, {"season_number": 2, "episode_count": 26}]
+    EARLY = {(1, 16), (1, 17)}
+
+    def test_continues_from_the_latest_episode_not_the_furthest(self):
+        self.assertEqual(_resume_point(self.SEASONS, self.EARLY | {(1, 7)}, (1, 7)), (1, 7))
+
+    def test_moves_past_episodes_already_seen(self):
+        self.assertEqual(_resume_point(self.SEASONS, self.EARLY | {(1, 15)}, (1, 15)), (1, 17))
+
+    def test_a_rewatch_of_a_finished_show_ends_at_its_last_episode(self):
+        seen = {(1, e) for e in range(1, 25)} | {(2, e) for e in range(1, 27)}
+        self.assertEqual(_resume_point(self.SEASONS, seen, (1, 3)), (2, 26))
 
 
 if __name__ == "__main__":
