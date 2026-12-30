@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFi
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import func, case, or_, cast as sa_cast, Text
+from sqlalchemy import func, case, distinct, or_, cast as sa_cast, Text
 from sqlalchemy.orm import aliased
 from datetime import date as DateType, timedelta as TimeDelta
 from typing import Optional
@@ -2118,6 +2118,26 @@ async def get_stats_overview(
             if last_event is None or stamp > last_event[0]:
                 last_event = (stamp, media_id)
 
+    # Everything watched up to the end of the period, counted as above: each
+    # film and episode once. A play with no date was some time before.
+    lifetime = None
+    if until:
+        films, episodes, shows = (await db.execute(
+            select(
+                func.count(distinct(func.coalesce(Media.tmdb_id, Media.id))).filter(Media.media_type == "movie"),
+                func.count(distinct(Media.id)).filter(Media.media_type == "episode", Media.show_id.isnot(None)),
+                func.count(distinct(Media.show_id)).filter(Media.media_type == "episode"),
+            )
+            .select_from(WatchEvent)
+            .join(Media, Media.id == WatchEvent.media_id)
+            .where(
+                WatchEvent.user_id == user_id,
+                WatchEvent.completed == True,
+                or_(WatchEvent.watched_at < until + TimeDelta(days=1), WatchEvent.watched_at.is_(None)),
+            )
+        )).one()
+        lifetime = {"movies": films, "episodes": episodes, "shows": shows}
+
     # ── Shows ────────────────────────────────────────────────────────────────
     show_ids = list(episodes_by_show.keys())
     show_rows = []
@@ -2435,6 +2455,7 @@ async def get_stats_overview(
             "library_items": library_items,
             "ratings": len(scores["movie"]) + len(scores["series"]),
         },
+        "lifetime": lifetime,
         "tv": tv_out,
         "movies": movies_out,
         "ratings": {

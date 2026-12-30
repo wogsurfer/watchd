@@ -102,6 +102,16 @@ const title = year === nowYear ? `${year} so far` : String(year);
           {days && <div><b>{num(days.days_watched)}</b><span>days you watched something</span></div>}
           {days?.longest_streak && <div><b>{plural(days.longest_streak.days, "day", "days")}</b><span>longest streak · {longDate(days.longest_streak.start)} to {longDate(days.longest_streak.end)}</span></div>}
         </div>
+        {d.lifetime && (
+          <div class="yr-lifetime">
+            <h2>{year === nowYear ? "Lifetime totals so far" : `Lifetime totals to the end of ${year}`}</h2>
+            <div class="yr-tiles">
+              <div><b>{num(d.lifetime.movies)}</b><span>{d.lifetime.movies === 1 ? "film" : "films"}</span></div>
+              <div><b>{num(d.lifetime.episodes)}</b><span>TV {d.lifetime.episodes === 1 ? "episode" : "episodes"}</span></div>
+              <div><b>{num(d.lifetime.shows)}</b><span>TV {d.lifetime.shows === 1 ? "show" : "shows"}</span></div>
+            </div>
+          </div>
+        )}
       </header>
 
       {topShows.length > 0 && (
@@ -212,6 +222,8 @@ const title = year === nowYear ? `${year} so far` : String(year);
   .yr-lede b { color: #fff; }
   .yr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 28px; }
   .yr-tiles > div, .yr-facts > div { padding: 16px; border-radius: 16px; background: #0a0a0a; border: 1px solid #1c1c1f; }
+  .yr-lifetime { margin-top: 32px; }
+  .yr-lifetime .yr-tiles { margin-top: 0; }
   .yr-tiles b { display: block; font-size: 30px; font-weight: 900; letter-spacing: -.03em; }
   .yr-tiles span { color: #a1a1aa; font-size: 12.5px; font-weight: 700; }
   section { padding-top: 44px; }
