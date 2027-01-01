@@ -1,0 +1,52 @@
+---
+import OnThisDay from "./OnThisDay.astro";
+import type { YearAgoDay } from "../lib/api";
+
+// On the year-to-date page: today beside the same day last year, and how this
+// year's totals compare with last year's up to that day.
+const { thisYear, lastYear } = Astro.props as { thisYear: YearAgoDay; lastYear: YearAgoDay };
+
+const num = (n: number) => n.toLocaleString("en-GB");
+const year = (d: YearAgoDay) => d.date.slice(0, 4);
+const dayText = (d: YearAgoDay) => new Date(`${d.date}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+const hours = (d: YearAgoDay) => Math.round(d.so_far.minutes / 60);
+const rows = [
+  { name: "Film plays", now: thisYear.so_far.movies, then: lastYear.so_far.movies },
+  { name: "Episode plays", now: thisYear.so_far.episodes, then: lastYear.so_far.episodes },
+  { name: "Hours", now: hours(thisYear), then: hours(lastYear) },
+];
+const change = (now: number, then: number) => (now === then ? "Same" : `${num(Math.abs(now - then))} ${now > then ? "more" : "fewer"}`);
+---
+
+<div class="ya">
+  <OnThisDay
+    heading="This Day Last Year"
+    days={[{ years: 0, label: "Today", ...thisYear }, { years: 1, label: "Last year", ...lastYear }]}
+  />
+  <table class="ya-table">
+    <caption>Year so far, up to {dayText(thisYear)}</caption>
+    <thead><tr><td></td><th scope="col">{year(thisYear)}</th><th scope="col">{year(lastYear)}</th><th scope="col">Difference</th></tr></thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr><th scope="row">{r.name}</th><td>{num(r.now)}</td><td>{num(r.then)}</td><td class:list={{ up: r.now > r.then }}>{change(r.now, r.then)}</td></tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .ya { margin-top: 48px; }
+  .ya :global(.otd) { margin-bottom: 16px; }
+  .ya-table { width: 100%; border-collapse: separate; border-spacing: 0; padding: 14px 16px; border: 1px solid #242424; border-radius: 16px; font-variant-numeric: tabular-nums; }
+  .ya-table caption { padding: 8px 0 12px; color: #9a9a9a; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-align: left; text-transform: uppercase; }
+  .ya-table th, .ya-table td { padding: 8px 4px; text-align: right; font-size: 15px; font-weight: 700; color: #bdbdbd; }
+  .ya-table thead th { color: #858585; font-size: 12px; font-weight: 800; }
+  .ya-table tbody th { text-align: left; color: #e5e5e5; }
+  .ya-table tbody td:nth-child(2) { color: #fff; font-weight: 800; }
+  .ya-table .up { color: #e50914; }
+  /* The stats page is black in light mode too, so this stays dark with it. */
+  :global(html.light) .ya :global(.section-headline), :global(html.light) .ya :global(.otd-ago), :global(html.light) .ya :global(.otd-title) { color: #f5f5f5; }
+  :global(html.light) .ya :global(.otd-col) { background: #0c0c0c; border-color: #242424; }
+  :global(html.light) .ya :global(.otd-head) { border-color: #242424; }
+  :global(html.light) .ya :global(.otd-poster), :global(html.light) .ya :global(a.otd-item:hover) { background: #1f1f23; }
+</style>

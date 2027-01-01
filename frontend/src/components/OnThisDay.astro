@@ -2,7 +2,8 @@
 import { tmdbImageUrl } from "../lib/api";
 
 // What you watched on today's date 1, 5, 10 and 20 years ago, side by side
-// (two by two on a phone). A show watched several episodes of is one entry.
+// (two by two on a phone). The year-to-date page shows today and the same day
+// last year with it (label names a column). A show watched several episodes of is one entry.
 interface Episode { season: number | null; episode: number | null; title: string | null }
 interface Entry {
   kind: "show" | "movie";
@@ -12,9 +13,9 @@ interface Entry {
   year?: string | null;
   episodes?: Episode[];
 }
-interface Day { years: number; date: string; plays: number; entries: Entry[]; more: number }
+interface Day { years: number; label?: string; date: string; plays: number; entries: Entry[]; more: number }
 
-const { days = [] } = Astro.props as { days?: Day[] };
+const { days = [], heading = "On This Day" } = Astro.props as { days?: Day[]; heading?: string };
 
 const code = (e: Episode) => `${e.season ?? 0}x${String(e.episode ?? 0).padStart(2, "0")}`;
 const label = (years: number) => (years === 1 ? "1 year ago" : `${years} years ago`);
@@ -32,16 +33,16 @@ const anything = days.some((d) => d.plays > 0);
 
 {days.length > 0 && (
   <section class="otd mb-16">
-    <h2 class="section-headline">On This Day</h2>
-    <div class="otd-grid">
+    <h2 class="section-headline">{heading}</h2>
+    <div class:list={["otd-grid", { "otd-pair": days.length === 2 }]}>
       {days.map((d) => (
         <div class="otd-col">
           <div class="otd-head">
-            <span class="otd-ago">{label(d.years)}</span>
+            <span class="otd-ago">{d.label ?? label(d.years)}</span>
             <span class="otd-date">{dateText(d.date)}</span>
           </div>
           {d.entries.length === 0 ? (
-            <p class="otd-none">{anything ? "Nothing watched" : "Nothing watched yet"}</p>
+            <p class="otd-none">{d.years === 0 || !anything ? "Nothing watched yet" : "Nothing watched"}</p>
           ) : (
             <ul class="otd-list">
               {d.entries.map((e) => {
@@ -72,6 +73,8 @@ const anything = days.some((d) => d.plays > 0);
 <style>
   .otd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   @media (min-width: 900px) { .otd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } }
+  @media (max-width: 599px) { .otd-grid.otd-pair { grid-template-columns: minmax(0, 1fr); } }
+  @media (min-width: 900px) { .otd-grid.otd-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .otd-col { background: rgb(24 24 27 / .6); border: 1px solid var(--line-mid); border-radius: 16px; padding: 14px; min-width: 0; }
   .otd-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line-mid); }
   .otd-ago { color: var(--color-zinc-100); font-weight: 800; font-size: 17px; }

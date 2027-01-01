@@ -1,5 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
+import YearAgo from "../../components/YearAgo.astro";
+import { api } from "../../lib/api";
 export const prerender = false;
 
 const { id } = Astro.params;
@@ -52,6 +54,9 @@ if (statsMode === "all-time" && token) {
     if (res.ok) sinceYear = (await res.json())?.greeting?.since ?? null;
   } catch {}
 }
+
+// Today beside the same day last year; the page does without it if it fails.
+const yearAgo = statsMode === "ytd" && token ? await api.dashboard.yearAgo(token).catch(() => null) : null;
 
 const todayLabel = new Date()
   .toLocaleDateString("en-US", { month: "short", day: "numeric" })
@@ -295,6 +300,8 @@ const heroSubtitle =
         )}
         <nav id="ws-years" class="ws-years" aria-label="Statistics periods"></nav>
       </header>
+
+      {yearAgo && <YearAgo thisYear={yearAgo.this_year} lastYear={yearAgo.last_year} />}
 
       <div id="ws-root"><p class="ws-loading">Loading your stats…</p></div>
 

@@ -620,6 +620,81 @@ def on_this_day_entries(rows) -> list[dict]:
     return entries
 
 
+def _home_day():
+    """The date of a play where you watched it (home time)."""
+    from core.home_time import HOME_TZ_NAME
+    return func.date(func.timezone(HOME_TZ_NAME, func.timezone("UTC", WatchEvent.watched_at)))
+
+
+async def _day_watched(db: AsyncSession, user_id: int, day) -> dict:
+    """What was watched on one day, for a column of posters."""
+    rows = (await db.execute(
+        select(WatchEvent, Media, Show)
+        .join(Media, WatchEvent.media_id == Media.id)
+        .outerjoin(Show, Media.show_id == Show.id)
+        .where(
+            WatchEvent.user_id == user_id,
+            WatchEvent.completed.is_(True),
+            WatchEvent.watched_at.isnot(None),
+            _home_day() == day,
+        )
+        .order_by(WatchEvent.watched_at)
+    )).all()
+    entries = on_this_day_entries(rows)
+    return {
+        "date": day.isoformat(),
+        "plays": len(rows),
+        "entries": entries[:ON_THIS_DAY_SHOWN],
+        "more": max(0, len(entries) - ON_THIS_DAY_SHOWN),
+    }
+
+
+async def _year_so_far(db: AsyncSession, user_id: int, day) -> dict:
+    """Films, episodes and minutes played from 1 January up to and including
+    [day], with the stats page's rule for an episode with no runtime."""
+    show_avg = (
+        select(Media.show_id.label("show_id"), func.avg(Media.runtime).label("avg_runtime"))
+        .where(Media.media_type == MediaType.episode, Media.runtime.isnot(None))
+        .group_by(Media.show_id)
+        .subquery()
+    )
+    films, episodes, minutes = (await db.execute(
+        select(
+            func.count().filter(Media.media_type == MediaType.movie),
+            func.count().filter(Media.media_type == MediaType.episode),
+            func.coalesce(func.sum(func.coalesce(Media.runtime, show_avg.c.avg_runtime, 0)), 0),
+        )
+        .select_from(WatchEvent)
+        .join(Media, WatchEvent.media_id == Media.id)
+        .outerjoin(show_avg, show_avg.c.show_id == Media.show_id)
+        .where(
+            WatchEvent.user_id == user_id,
+            WatchEvent.completed.is_(True),
+            Media.media_type.in_([MediaType.movie, MediaType.episode]),
+            _home_day().between(day.replace(month=1, day=1), day),
+        )
+    )).one()
+    return {"movies": films, "episodes": episodes, "minutes": round(float(minutes))}
+
+
+@router.get("/year-ago")
+async def dashboard_year_ago(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Today next to the same day last year, and each year's totals up to it."""
+    from core.home_time import HOME_TZ
+
+    today = datetime.now(HOME_TZ).date()
+    out = {}
+    for key, day in (("this_year", today), ("last_year", years_ago(today, 1))):
+        out[key] = {
+            **await _day_watched(db, current_user.id, day),
+            "so_far": await _year_so_far(db, current_user.id, day),
+        }
+    return out
+
+
 @router.get("/on-this-day")
 async def dashboard_on_this_day(
     db: AsyncSession = Depends(get_db),
@@ -627,34 +702,13 @@ async def dashboard_on_this_day(
 ):
     """What you watched on today's date 1, 5, 10 and 20 years ago, by the
     day where you watched it (home time)."""
-    from core.home_time import HOME_TZ, HOME_TZ_NAME
+    from core.home_time import HOME_TZ
 
     today = datetime.now(HOME_TZ).date()
-    local_day = func.date(func.timezone(HOME_TZ_NAME, func.timezone("UTC", WatchEvent.watched_at)))
-    out = []
-    for years in ON_THIS_DAY_YEARS:
-        day = years_ago(today, years)
-        rows = (await db.execute(
-            select(WatchEvent, Media, Show)
-            .join(Media, WatchEvent.media_id == Media.id)
-            .outerjoin(Show, Media.show_id == Show.id)
-            .where(
-                WatchEvent.user_id == current_user.id,
-                WatchEvent.completed.is_(True),
-                WatchEvent.watched_at.isnot(None),
-                local_day == day,
-            )
-            .order_by(WatchEvent.watched_at)
-        )).all()
-        entries = on_this_day_entries(rows)
-        out.append({
-            "years": years,
-            "date": day.isoformat(),
-            "plays": len(rows),
-            "entries": entries[:ON_THIS_DAY_SHOWN],
-            "more": max(0, len(entries) - ON_THIS_DAY_SHOWN),
-        })
-    return {"days": out}
+    return {"days": [
+        {"years": years, **await _day_watched(db, current_user.id, years_ago(today, years))}
+        for years in ON_THIS_DAY_YEARS
+    ]}
 
 
 @router.get("/homepage")

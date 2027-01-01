@@ -1036,6 +1036,15 @@ export interface Comment {
 }
 
 /** The home page's last-30-days chart, from /dashboard/last30. */
+/** A day's plays (as On This Day has them) and its year's totals up to it. */
+export interface YearAgoDay {
+  date: string;
+  plays: number;
+  entries: any[];
+  more: number;
+  so_far: { movies: number; episodes: number; minutes: number };
+}
+
 export interface Last30Summary {
   days: Record<string, { episodes: number; movies: number; total: number; shows: number }>;
   episodes: number;
@@ -1524,6 +1533,9 @@ export const api = {
 
     onThisDay: (token: string) =>
       get<{ days: any[] }>("/dashboard/on-this-day", undefined, token),
+
+    yearAgo: (token: string) =>
+      get<{ this_year: YearAgoDay; last_year: YearAgoDay }>("/dashboard/year-ago", undefined, token),
   },
 
   watchlist: {
