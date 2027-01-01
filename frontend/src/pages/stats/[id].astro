@@ -438,7 +438,8 @@ const heroSubtitle =
     const jan1 = day(0, 1), dec31 = day(11, 31);
     const firstMonday = day(0, 1 - ((jan1.getDay() + 6) % 7));
     const weekOf = dt => Math.floor(Math.round((dt - firstMonday) / 864e5) / 7) + 1;
-    const last = statsMode === 'ytd' ? weekOf(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate())) : weekOf(dec31);
+    // This year's too, with the weeks still to come left blank.
+    const last = weekOf(dec31);
     const counts = new Map((bucket.by_week || []).filter(x => x.year === year).map(x => [x.week, x.count]));
     const dm = dt => dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     const weeks = Array.from({ length: last }, (_, i) => {
