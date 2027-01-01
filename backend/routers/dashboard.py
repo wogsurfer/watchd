@@ -682,16 +682,13 @@ async def dashboard_year_ago(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Today next to the same day last year, and each year's totals up to it."""
+    """This year's totals so far, and last year's up to the same day."""
     from core.home_time import HOME_TZ
 
     today = datetime.now(HOME_TZ).date()
     out = {}
     for key, day in (("this_year", today), ("last_year", years_ago(today, 1))):
-        out[key] = {
-            **await _day_watched(db, current_user.id, day),
-            "so_far": await _year_so_far(db, current_user.id, day),
-        }
+        out[key] = {"date": day.isoformat(), **await _year_so_far(db, current_user.id, day)}
     return out
 
 

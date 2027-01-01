@@ -55,7 +55,7 @@ if (statsMode === "all-time" && token) {
   } catch {}
 }
 
-// Today beside the same day last year; the page does without it if it fails.
+// This year so far against last year up to the same day; the page does without it if it fails.
 const yearAgo = statsMode === "ytd" && token ? await api.dashboard.yearAgo(token).catch(() => null) : null;
 
 const todayLabel = new Date()
